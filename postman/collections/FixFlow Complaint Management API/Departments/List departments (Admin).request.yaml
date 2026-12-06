@@ -1,0 +1,13 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/departments?search=elec&isActive=true&page=1&limit=10'
+order: 2000
+queryParams:
+  - key: search
+    value: elec
+  - key: isActive
+    value: 'true'
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'

@@ -1,0 +1,7 @@
+$kind: http-request
+method: DELETE
+url: '{{baseUrl}}/complaints/tags/:tagId'
+order: 3000
+pathVariables:
+  - key: tagId
+    value: '1'

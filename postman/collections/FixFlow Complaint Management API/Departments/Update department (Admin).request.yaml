@@ -1,0 +1,19 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/departments/:id'
+order: 4000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Electrical Maintenance",
+      "description": "Wiring, lights, projectors and generators",
+      "contactEmail": "electrical@campus.edu",
+      "isActive": true,
+      "departmentHeadId": 3
+    }

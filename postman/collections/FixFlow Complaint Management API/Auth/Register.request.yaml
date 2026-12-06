@@ -1,0 +1,17 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/auth/register'
+order: 1000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "ARAFAT RAHMAN SAMI",
+      "email": "ars@gmail.com",
+      "password": "Str0ngP@$$w0rd",
+      "phone": "+8801712345678"
+    }

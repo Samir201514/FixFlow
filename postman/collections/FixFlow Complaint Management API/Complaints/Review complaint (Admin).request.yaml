@@ -1,0 +1,17 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/complaints/:id/review'
+order: 9000
+pathVariables:
+  - key: id
+    value: '101'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "priority": "HIGH",
+      "categoryId": 2,
+      "remarks": "Checked the room, sending it to the IT desk."
+    }

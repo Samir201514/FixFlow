@@ -1,0 +1,16 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/complaints'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Projector not working",
+      "description": "Room 305 projector shows no signal.",
+      "categoryId": 1,
+      "location": "Building B, Room 305",
+      "tagIds": [1, 2]
+    }

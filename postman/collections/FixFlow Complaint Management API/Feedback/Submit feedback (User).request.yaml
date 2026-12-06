@@ -1,0 +1,16 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/complaints/:id/feedback'
+order: 1000
+pathVariables:
+  - key: id
+    value: '101'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "rating": 5,
+      "comment": "Fixed quickly"
+    }

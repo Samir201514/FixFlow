@@ -253,7 +253,7 @@ The application is organized into the following functional modules:
 | Complaints            | Complaint creation, retrieval, and management |
 | Assignments           | Complaint assignment and staff workflow       |
 | Complaint History     | Complaint status history                      |
-| Complaint Attachments | Complaint attachment metadata management      |
+| Complaint Attachments | Attachment controller is present but its routes are not registered in the module |
 | Complaint Tags        | Tag association with complaints               |
 | Tags                  | Tag management                                |
 | Notifications         | User notifications                            |
@@ -284,6 +284,17 @@ npm run test
 # Run end-to-end tests
 npm run test:e2e
 ```
+
+## Documentation and AI coding agents
+
+Documentation must stay aligned with the implementation. For every code change, debugging task, refactor, or code review, update the Markdown files affected by the work in the same task; do not wait for a separate request and do not edit unrelated docs.
+
+- **When using AI agents:** agents must read [`AGENTS.md`](./AGENTS.md) and [`docs/DOCUMENTATION_MAINTENANCE.md`](./docs/DOCUMENTATION_MAINTENANCE.md), inspect the working tree before changing files, and synchronize affected docs before finishing. If they encounter relevant manual or earlier source changes, they must review those diffs and update affected docs in the current task without waiting for a separate request.
+- **When coding manually:** make the same documentation updates as part of the work, preferably in the same commit. If code has already changed, ask an AI agent to review the relevant Git diff and update the affected docs.
+
+This is a repository instruction, not a background automation: AI agents cannot monitor files or update Markdown when they are not actively working. The documentation guide maps code changes to the docs that need review.
+
+Documentation synchronization is an instruction for contributors and active AI-agent tasks, not an automated commit check. Git hooks are not configured by this repository.
 
 ## Error Handling
 

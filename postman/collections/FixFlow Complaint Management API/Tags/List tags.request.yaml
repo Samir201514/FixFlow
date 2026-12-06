@@ -1,0 +1,14 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/tags?search=urg&page=1&limit=10'
+order: 2000
+auth:
+  type: noauth
+queryParams:
+  - key: search
+    value: urg
+    description: Search in tag name
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'

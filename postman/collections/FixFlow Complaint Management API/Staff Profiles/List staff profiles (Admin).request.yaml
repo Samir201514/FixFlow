@@ -1,0 +1,15 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/staff-profiles?departmentId=1&isAvailable=true&search=karim&page=1&limit=10'
+order: 1000
+queryParams:
+  - key: departmentId
+    value: '1'
+  - key: isAvailable
+    value: 'true'
+  - key: search
+    value: karim
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'

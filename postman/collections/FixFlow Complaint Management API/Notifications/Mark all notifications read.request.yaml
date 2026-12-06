@@ -1,0 +1,4 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/notifications/read-all'
+order: 2000

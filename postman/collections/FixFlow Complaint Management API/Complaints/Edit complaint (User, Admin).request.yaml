@@ -1,0 +1,18 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/complaints/:id'
+order: 7000
+pathVariables:
+  - key: id
+    value: '101'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Projector not working in Room 305",
+      "description": "Room 305 projector shows no signal on HDMI and VGA.",
+      "categoryId": 1,
+      "location": "Building B, Room 305"
+    }

@@ -1,0 +1,17 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/complaint-attachment/:id'
+order: 2000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fileName": "projector-photo-updated.png",
+      "fileUrl": "https://files.example.com/uploads/projector-photo-updated.png",
+      "fileType": "image/png"
+    }

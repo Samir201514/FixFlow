@@ -31,3 +31,9 @@ When a task depends on how the app behaves in production - an error users hit, a
 
 - The Observe MCP server answers those questions directly: errors with their traces and logs, slow operations, jobs, and what a release changed (`find_regressions`, `diff_release`). It is included on the Pro plan and above. In Claude Code: `claude mcp add observe --transport http https://observe-api.nestjs.com/mcp`, and the client opens a browser to approve. Other clients: https://www.observe.nestjs.com/documentation/mcp
 - Without it, the user can open the request or error in the Observe dashboard and click **Copy agent prompt**, which hands over that page's trace, stack and logs as text.
+
+## FixFlow documentation workflow
+
+The repository root [`AGENTS.md`](../AGENTS.md) and [`docs/DOCUMENTATION_MAINTENANCE.md`](../docs/DOCUMENTATION_MAINTENANCE.md) apply to this backend. For any backend coding, debugging, refactoring, or code-review task, inspect the relevant documentation and update each affected Markdown file in the same task. If existing backend changes are present—including manual edits—inspect their diffs and synchronize affected docs in the current task without waiting for a separate request. Do not edit unrelated docs.
+
+Before work, inspect `git status --short`, `git diff`, and `git diff --cached` and preserve existing user changes. When coding manually, follow the same documentation rule; no agent runs in the background to synchronize docs after a session ends. If reviewing manual or previously committed changes, inspect their Git diffs and update the docs to match the verified implementation.
