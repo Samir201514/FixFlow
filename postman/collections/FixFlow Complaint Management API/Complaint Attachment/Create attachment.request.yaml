@@ -1,0 +1,15 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/complaint-attachment'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "complaintId": 101,
+      "fileName": "projector-photo.png",
+      "fileUrl": "https://files.example.com/uploads/projector-photo.png",
+      "fileType": "image/png"
+    }

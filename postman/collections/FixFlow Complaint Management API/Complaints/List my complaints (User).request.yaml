@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/complaints/my?status=SUBMITTED&priority=HIGH&search=projector&page=1&limit=10'
+order: 3000
+queryParams:
+  - key: status
+    value: SUBMITTED
+    description: SUBMITTED | UNDER_REVIEW | ASSIGNED | IN_PROGRESS | RESOLVED | CLOSED | REJECTED | REOPENED
+  - key: priority
+    value: HIGH
+    description: LOW | MEDIUM | HIGH | CRITICAL
+  - key: search
+    value: projector
+    description: Matches title or tracking code
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'

@@ -1,0 +1,16 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/assignments?status=ACTIVE&staffProfileId=2&complaintId=101&page=1&limit=10'
+order: 2000
+queryParams:
+  - key: status
+    value: ACTIVE
+    description: ACTIVE | ACCEPTED | REJECTED | COMPLETED | REASSIGNED
+  - key: staffProfileId
+    value: '2'
+  - key: complaintId
+    value: '101'
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'

@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/users/filter?role=STAFF&isActive=true&search=karim&page=1&limit=10'
+order: 2000
+queryParams:
+  - key: role
+    value: STAFF
+    description: ADMIN | STAFF | USER
+  - key: isActive
+    value: 'true'
+  - key: search
+    value: karim
+    description: Matches name or email
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'
+    description: Max 100

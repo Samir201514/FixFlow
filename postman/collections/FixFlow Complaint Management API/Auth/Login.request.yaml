@@ -1,0 +1,33 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/auth/login'
+order: 2000
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "ars@gmail.com",
+      "password": "Str0ngP@$$w0rd"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // Save the JWT returned by login into the collection and active environment
+      let body = {};
+      try { body = pm.response.json(); } catch (e) { /* non-JSON response */ }
+      const token = body.accessToken || body.access_token || body.token || (body.data && (body.data.accessToken || body.data.access_token || body.data.token));
+      if (token) {
+        pm.collectionVariables.set('accessToken', token);
+        if (pm.environment.name) {
+          pm.environment.set('accessToken', token);
+        }
+      }
+      pm.test('Login succeeded and token saved', function () {
+        pm.response.to.have.status(200);
+        pm.expect(token, 'access token in response').to.be.a('string').and.not.empty;
+      });

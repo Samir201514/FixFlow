@@ -1,0 +1,15 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/assignments/:id/resolve'
+order: 9000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "resolutionNote": "Cable replaced and the projector tested"
+    }

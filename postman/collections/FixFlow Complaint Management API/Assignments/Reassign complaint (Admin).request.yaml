@@ -1,0 +1,17 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/assignments/:id/reassign'
+order: 5000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "staffProfileId": 3,
+      "assignmentNote": "Senior electrician needed",
+      "remarks": "Original technician is on leave"
+    }

@@ -1,0 +1,15 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/categories'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "departmentId": 1,
+      "name": "Electrical",
+      "description": "Lights, wiring and projectors",
+      "defaultPriority": "HIGH"
+    }

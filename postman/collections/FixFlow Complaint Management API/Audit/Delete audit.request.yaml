@@ -1,0 +1,9 @@
+$kind: http-request
+method: DELETE
+url: '{{baseUrl}}/audit/:id'
+order: 5000
+auth:
+  type: noauth
+pathVariables:
+  - key: id
+    value: '1'

@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/assignments'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "complaintId": 101,
+      "staffProfileId": 2,
+      "assignmentNote": "Senior electrician needed"
+    }

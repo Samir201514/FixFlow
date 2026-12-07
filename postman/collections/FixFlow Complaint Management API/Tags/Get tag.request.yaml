@@ -1,0 +1,9 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/tags/:id'
+order: 3000
+auth:
+  type: noauth
+pathVariables:
+  - key: id
+    value: '1'

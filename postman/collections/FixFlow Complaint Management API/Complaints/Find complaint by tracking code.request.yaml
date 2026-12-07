@@ -1,0 +1,7 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/complaints/track/:trackingCode'
+order: 4000
+pathVariables:
+  - key: trackingCode
+    value: CMP-20261101-0001

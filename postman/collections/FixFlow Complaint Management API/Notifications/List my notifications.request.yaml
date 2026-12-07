@@ -1,0 +1,14 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/notifications?isRead=false&type=ASSIGNED&page=1&limit=10'
+order: 1000
+queryParams:
+  - key: isRead
+    value: 'false'
+  - key: type
+    value: ASSIGNED
+    description: ASSIGNED | STATUS_UPDATE | COMMENT | RESOLVED | CLOSED
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'

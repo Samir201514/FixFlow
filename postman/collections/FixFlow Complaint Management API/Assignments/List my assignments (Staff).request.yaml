@@ -1,0 +1,12 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/assignments/my?status=ACTIVE&page=1&limit=10'
+order: 3000
+queryParams:
+  - key: status
+    value: ACTIVE
+    description: ACTIVE | ACCEPTED | REJECTED | COMPLETED | REASSIGNED
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'

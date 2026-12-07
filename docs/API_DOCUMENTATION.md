@@ -1,0 +1,161 @@
+# FixFlow API Documentation
+
+## 1. Base information
+
+- Base URL: `http://localhost:3000` when running locally with the example port.
+- Swagger UI: `http://localhost:3000/api/docs`.
+- Authentication: JWT bearer token for protected routes. Swagger is configured with bearer authentication.
+- Request validation: global `ValidationPipe` transforms DTOs, strips unknown properties, and rejects non-whitelisted properties.
+
+This is a controller-route inventory derived from the supplied source snapshot. It is not a substitute for the live Swagger schema or DTO definitions.
+
+## 2. Response formats
+
+Successful responses are wrapped by the global response interceptor:
+
+```json
+{
+  "success": true,
+  "message": "Request successful",
+  "data": {},
+  "meta": null
+}
+```
+
+Error responses are formatted by the global exception filter:
+
+```json
+{
+  "success": false,
+  "statusCode": 400,
+  "error": "BadRequestException",
+  "message": "Error description",
+  "path": "/requested/path",
+  "timestamp": "ISO-8601 timestamp"
+}
+```
+
+The examples show the response structure; actual payloads depend on the endpoint.
+
+## 3. Authentication
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/auth/register` | Public | Register a USER account |
+| POST | `/auth/login` | Public | Authenticate and receive access token |
+| GET | `/auth/profile` | JWT | Retrieve authenticated user's profile |
+
+## 4. Users
+
+All routes use JWT and RolesGuard at controller level.
+
+| Method | Endpoint | Declared role | Purpose |
+|---|---|---|---|
+| POST | `/users` | ADMIN | Create STAFF or ADMIN account |
+| GET | `/users/filter` | ADMIN | List/filter users |
+| PATCH | `/users/:id` | No role metadata | Update a user; service receives actor context |
+| DELETE | `/users/:id` | No role metadata | Delete a user; service receives actor context |
+
+The update and delete routes have no `@Roles()` metadata in the controller. Their service-level authorization/ownership checks must be considered when evaluating access.
+
+## 5. Complaints
+
+All routes use JWT and RolesGuard at controller level unless noted as a public role-free authenticated route.
+
+| Method | Endpoint | Declared role | Purpose |
+|---|---|---|---|
+| POST | `/complaints` | ADMIN, USER | Submit complaint |
+| GET | `/complaints` | ADMIN | List all complaints |
+| GET | `/complaints/my` | USER | List complaints reported by current user |
+| GET | `/complaints/track/:trackingCode` | Authenticated | Find complaint by tracking code |
+| GET | `/complaints/:id` | Authenticated | Get one complaint |
+| GET | `/complaints/:id/history` | Authenticated | Get complaint status history |
+| PATCH | `/complaints/:id` | USER, ADMIN | Edit complaint |
+| DELETE | `/complaints/:id` | USER, ADMIN | Soft-delete complaint |
+| PATCH | `/complaints/:id/review` | ADMIN | Review complaint / set priority |
+| PATCH | `/complaints/:id/confirm` | USER | Reporter confirms resolution |
+| PATCH | `/complaints/:id/reopen` | USER | Reporter reopens resolved complaint |
+
+The service layer may apply additional ownership and business checks.
+
+## 6. Assignments
+
+All routes use JWT and RolesGuard at controller level.
+
+| Method | Endpoint | Declared role | Purpose |
+|---|---|---|---|
+| POST | `/assignments` | ADMIN | Assign complaint to staff |
+| GET | `/assignments` | ADMIN | List assignments |
+| GET | `/assignments/my` | STAFF | List current staff member's assignments |
+| GET | `/assignments/:id` | ADMIN, STAFF | Get one assignment |
+| PATCH | `/assignments/:id/reassign` | ADMIN | Reassign complaint |
+| PATCH | `/assignments/:id/accept` | STAFF | Accept assignment |
+| PATCH | `/assignments/:id/reject` | STAFF | Reject assignment with reason |
+| PATCH | `/assignments/:id/progress` | STAFF | Add progress remark |
+| PATCH | `/assignments/:id/resolve` | STAFF | Mark work as resolved |
+
+## 7. Departments and staff profiles
+
+| Method | Endpoint | Declared role | Purpose |
+|---|---|---|---|
+| POST | `/departments` | ADMIN (controller-level) | Create department |
+| GET | `/departments` | ADMIN (controller-level) | List departments |
+| GET | `/departments/:id` | ADMIN (controller-level) | Get department |
+| PATCH | `/departments/:id` | ADMIN (controller-level) | Update department |
+| DELETE | `/departments/:id` | ADMIN (controller-level) | Delete department |
+| GET | `/staff-profiles` | ADMIN | List staff profiles |
+| POST | `/staff-profiles` | ADMIN | Create staff profile |
+| GET | `/staff-profiles/:id` | ADMIN, STAFF | Get staff profile |
+| PATCH | `/staff-profiles/:id` | ADMIN | Update staff profile |
+
+## 8. Categories and tags
+
+| Method | Endpoint | Declared role | Purpose |
+|---|---|---|---|
+| POST | `/categories` | ADMIN | Create category |
+| GET | `/categories` | Authenticated | List categories |
+| GET | `/categories/:id` | Authenticated | Get category |
+| PATCH | `/categories/:id` | ADMIN | Update category |
+| DELETE | `/categories/:id` | ADMIN | Delete category |
+| POST | `/tags` | ADMIN metadata only | Create tag |
+| GET | `/tags` | No role metadata | List tags |
+| GET | `/tags/:id` | No role metadata | Get tag |
+| PATCH | `/tags/:id` | ADMIN metadata only | Update tag |
+| DELETE | `/tags/:id` | ADMIN metadata only | Delete tag |
+| POST | `/complaints/:id/tags` | ADMIN, STAFF | Add tag to complaint |
+| GET | `/complaints/:id/tags` | Authenticated | List complaint tags |
+| DELETE | `/complaints/tags/:tagId` | ADMIN, STAFF | Remove complaint tag |
+
+**Important:** `TagsController` does not apply `JwtAuthGuard` or `RolesGuard` in the supplied source. Its `@Roles()` annotations therefore do not, by themselves, enforce authorization. Treat this as a security issue to resolve before relying on those routes.
+
+## 9. Attachments, notifications, and feedback
+
+| Method | Endpoint | Declared role/access | Purpose |
+|---|---|---|---|
+| POST | `/complaint-attachment` | Declared JWT guard; route unavailable | Create attachment metadata |
+| PATCH | `/complaint-attachment/:id` | Declared JWT guard; route unavailable | Update attachment metadata |
+| DELETE | `/complaint-attachment/:id` | Declared JWT guard; route unavailable | Delete attachment metadata |
+| GET | `/notifications` | JWT | List current user's notifications |
+| PATCH | `/notifications/read-all` | JWT | Mark current user's notifications as read |
+| PATCH | `/notifications/:id/read` | JWT | Mark one notification as read |
+| POST | `/complaints/:id/feedback` | USER | Submit complaint feedback |
+| GET | `/complaints/:id/feedback` | JWT | Get feedback for a complaint |
+| GET | `/feedback` | ADMIN | List feedback |
+
+The attachment controller accepts JSON DTOs and does not declare a multipart file interceptor, so binary upload behavior is not established. More importantly, `ComplaintAttachmentModule` does not register the controller in its `controllers` array. The module is imported by `AppModule`, but these three paths are not mapped and currently return `404 Not Found`; the declared JWT guard therefore does not make them usable endpoints.
+
+## 10. Audit scaffold
+
+| Method | Endpoint | Declared access | Purpose in controller |
+|---|---|---|---|
+| POST | `/audit` | No guard shown | Create audit entry |
+| GET | `/audit` | No guard shown | List audit entries |
+| GET | `/audit/:id` | No guard shown | Get audit entry |
+| PATCH | `/audit/:id` | No guard shown | Update audit entry |
+| DELETE | `/audit/:id` | No guard shown | Delete audit entry |
+
+These are scaffold routes only in the supplied archive: `Audit` is an empty class and `AuditService` returns placeholder strings. Do not treat them as functioning persistent audit APIs.
+
+## 11. DTO references
+
+Request fields and validation rules are defined in the DTO files under each feature's `src/<feature>/dto/` directory. Check the relevant DTO and service before constructing requests or changing API behavior. Swagger at `/api/docs` is the runtime reference for the currently running application.

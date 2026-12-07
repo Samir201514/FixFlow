@@ -1,0 +1,18 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/categories/:id'
+order: 4000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Electrical & Lighting",
+      "description": "Lights, wiring, projectors and power outlets",
+      "defaultPriority": "MEDIUM",
+      "isActive": true
+    }

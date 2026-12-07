@@ -1,0 +1,16 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/users'
+order: 1000
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Karim Uddin",
+      "email": "karim.staff@gmail.com",
+      "password": "Str0ngP@$$w0rd",
+      "phone": "+8801234567891",
+      "role": "STAFF"
+    }

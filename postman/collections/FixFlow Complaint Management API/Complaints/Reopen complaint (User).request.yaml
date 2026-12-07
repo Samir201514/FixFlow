@@ -1,0 +1,15 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/complaints/:id/reopen'
+order: 11000
+pathVariables:
+  - key: id
+    value: '101'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "The projector still shows no signal after the fix."
+    }
