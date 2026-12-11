@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsInt, IsOptional, IsString, } from 'class-validator';
-import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
+import { PaginationQueryDto } from '../../common/pagination/pagination-query.dto.js';
 import { ComplaintStatus } from '../enums/complaint-status.enum.js';
 import { Priority } from '../enums/priority.enum.js';
 

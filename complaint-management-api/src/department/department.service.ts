@@ -14,7 +14,7 @@ import { CreateDepartmentDto } from "./dto/create-department.dto.js";
 import { UpdateDepartmentDto } from "./dto/update-department.dto.js";
 import { DepartmentQueryDto } from "./dto/department-query.dto.js";
 import { UserRoles } from "../common/enums/user-roles.enum.js";
-import { paginate } from "../common/helpers/paginate.helper.js";
+import { paginate } from "../common/pagination/pagination.util.js";
 
 @Injectable()
 export class DepartmentsService {
@@ -78,7 +78,8 @@ export class DepartmentsService {
 
     return {
       message: "Departments retrieved successfully",
-      ...paginate(items, total, page, limit),
+      data: items,
+      ...paginate(page, limit, total),
     };
   }
 

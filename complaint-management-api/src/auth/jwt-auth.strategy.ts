@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { UsersService } from '../users/users.service.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
+import type { IJwtPayload } from '../common/interfaces/jwt-payload.interface.js';
 
 @Injectable()
 export class JwtAuthStrategy extends PassportStrategy(Strategy) {
@@ -17,8 +19,12 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payloads: any) {
-    const result = await this.usersService.findById(payloads.sub);
+  async validate(payload: IJwtPayload): Promise<IAuthUser> {
+    if (!Number.isInteger(payload.sub) || payload.sub <= 0) {
+      throw new UnauthorizedException('Invalid token payload');
+    }
+
+    const result = await this.usersService.findById(payload.sub);
     const user = result.data;
 
     return {

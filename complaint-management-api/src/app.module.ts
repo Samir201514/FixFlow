@@ -53,7 +53,9 @@ import { TagsModule } from './tag/tag.module.js';
         password: configService.getOrThrow<string>('DB_PASSWORD'),
         database: configService.getOrThrow<string>('DB_DATABASE'),
         autoLoadEntities: true,
-        synchronize: true,
+        // migrations: [__dirname + 'src/database/ migrations*.js'],
+        // migrationsRun: true,
+        synchronize: true, //switch to false in production.
       }),
     }),
   ],

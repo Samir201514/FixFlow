@@ -19,8 +19,8 @@ import { ComplaintHistoryService } from '../complaint-history/complaint-history.
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../common/enums/notification-type.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
-import type { AuthUser } from '../common/interfaces/auth-user.interface.js';
-import { paginate } from '../common/helpers/paginate.helper.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
+import { paginate } from '../common/pagination/pagination.util.js';
 const ACTIVE_STATUSES = [AssignmentStatus.ACTIVE, AssignmentStatus.ACCEPTED];
 
 @Injectable()
@@ -32,7 +32,7 @@ export class ComplaintsService {
     private readonly categoryRepo: Repository<Category>, 
     @InjectRepository(ComplaintAssignment)
     private readonly assignmentRepo: Repository<ComplaintAssignment>, private readonly dataSource: DataSource, private readonly tagsService: ComplaintTagService, private readonly historyService: ComplaintHistoryService, private readonly notificationsService: NotificationsService) { }
-    async assertCanView(complaintId: number, user: AuthUser): Promise<Complaint> {
+    async assertCanView(complaintId: number, user: IAuthUser): Promise<Complaint> {
         const complaint = await this.complaintRepo.findOne({ where: { complaintId } });
         if (!complaint)
             throw new NotFoundException('Complaint not found');
@@ -165,15 +165,16 @@ export class ComplaintsService {
         }));
         return {
             message: 'Complaints retrieved successfully',
-            ...paginate(items, total, page, limit),
+            data: items,
+            ...paginate(page, limit, total),
         };
     }
-    async findOne(id: number, user: AuthUser) {
+    async findOne(id: number, user: IAuthUser) {
         await this.assertCanView(id, user);
         const data = await this.loadDetail(id);
         return { message: 'Complaint retrieved successfully', data };
     }
-    async findByTrackingCode(trackingCode: string, user: AuthUser) {
+    async findByTrackingCode(trackingCode: string, user: IAuthUser) {
         const found = await this.complaintRepo.findOne({ where: { trackingCode } });
         if (!found)
             throw new NotFoundException('Complaint not found');
@@ -219,7 +220,7 @@ export class ComplaintsService {
         };
     }
 
-    async getHistory(id: number, user: AuthUser) {
+    async getHistory(id: number, user: IAuthUser) {
         await this.assertCanView(id, user);
 
         const history = await this.historyService.findByComplaint(id);
@@ -229,7 +230,7 @@ export class ComplaintsService {
         return { message: 'History retrieved successfully', data };
     }
     
-    async update(id: number, dto: UpdateComplaintDto, user: AuthUser) {
+    async update(id: number, dto: UpdateComplaintDto, user: IAuthUser) {
         const complaint = await this.loadEditable(id, user);
         if (dto.categoryId !== undefined) {
             await this.assertActiveCategory(this.categoryRepo.manager, dto.categoryId);
@@ -238,7 +239,7 @@ export class ComplaintsService {
         await this.complaintRepo.save(complaint);
         return { message: 'Complaint updated successfully', data: complaint };
     }
-    async remove(id: number, user: AuthUser) {
+    async remove(id: number, user: IAuthUser) {
         const complaint = await this.loadEditable(id, user);
         const activeCount = await this.assignmentRepo.count({
             where: { complaintId: complaint.complaintId, status: In(ACTIVE_STATUSES) },
@@ -249,7 +250,7 @@ export class ComplaintsService {
         await this.complaintRepo.softDelete(complaint.complaintId);
         return { message: 'Complaint deleted successfully', data: null };
     }
-    private async loadEditable(id: number, user: AuthUser): Promise<Complaint> {
+    private async loadEditable(id: number, user: IAuthUser): Promise<Complaint> {
         const complaint = await this.complaintRepo.findOne({ where: { complaintId: id } });
         if (!complaint)
             throw new NotFoundException('Complaint not found');
@@ -264,7 +265,7 @@ export class ComplaintsService {
         }
         return complaint;
     }
-    async review(id: number, dto: ReviewComplaintDto, admin: AuthUser) {
+    async review(id: number, dto: ReviewComplaintDto, admin: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -307,7 +308,7 @@ export class ComplaintsService {
             await qr.release();
         }
     }
-    async confirm(id: number, user: AuthUser) {
+    async confirm(id: number, user: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -350,7 +351,7 @@ export class ComplaintsService {
             await qr.release();
         }
     }
-    async reopen(id: number, dto: ReopenComplaintDto, user: AuthUser) {
+    async reopen(id: number, dto: ReopenComplaintDto, user: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();

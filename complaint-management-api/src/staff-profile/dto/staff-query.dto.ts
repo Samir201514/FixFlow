@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import { IsBoolean, IsInt, IsOptional, IsString } from "class-validator";
-import { PaginationQueryDto } from "../../common/dto/pagination-query.dto.js";
+import { PaginationQueryDto } from "../../common/pagination/pagination-query.dto.js";
 
 export class StaffQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ example: 1 })

@@ -9,7 +9,7 @@ import { CreateTagDto } from "./dto/create-tag.dto.js";
 import { TagQueryDto } from "./dto/tag-query.dto.js";
 import { UpdateTagDto } from "./dto/update-tag.dto.js";
 import { Tag } from "./entities/tag.entity.js";
-import { paginate } from "../common/helpers/paginate.helper.js";
+import { paginate } from "../common/pagination/pagination.util.js";
 import { ComplaintTag } from "../complaint-tags/entities/complaint-tag.entity.js";
 
 @Injectable()
@@ -48,7 +48,8 @@ export class TagsService {
 
     return {
       message: "Tags retrieved successfully",
-      ...paginate(items, total, page, limit),
+      data: items,
+      ...paginate(page, limit, total),
     };
   }
 

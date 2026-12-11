@@ -18,8 +18,9 @@ import { ComplaintHistoryService } from '../complaint-history/complaint-history.
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../common/enums/notification-type.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
-import type { AuthUser } from '../common/interfaces/auth-user.interface.js';
-import { paginate } from '../common/helpers/paginate.helper.js';
+import { IAuthUser } from '../common/interfaces/auth-user.interface.js';
+import { paginate } from '../common/pagination/pagination.util.js';
+
 const ACTIVE_STATUSES = [AssignmentStatus.ACTIVE, AssignmentStatus.ACCEPTED];
 
 @Injectable()
@@ -29,7 +30,7 @@ export class ComplaintAssignmentService {
     private readonly assignmentRepo: Repository<ComplaintAssignment>, 
     @InjectRepository(StaffProfile)
     private readonly staffRepo: Repository<StaffProfile>, private readonly dataSource: DataSource, private readonly historyService: ComplaintHistoryService, private readonly notificationsService: NotificationsService) { }
-    async assign(dto: AssignComplaintDto, admin: AuthUser) {
+    async assign(dto: AssignComplaintDto, admin: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -92,7 +93,7 @@ export class ComplaintAssignmentService {
             await qr.release();
         }
     }
-    async reassign(id: number, dto: ReassignDto, admin: AuthUser) {
+    async reassign(id: number, dto: ReassignDto, admin: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -166,7 +167,7 @@ export class ComplaintAssignmentService {
             await qr.release();
         }
     }
-    async accept(id: number, user: AuthUser) {
+    async accept(id: number, user: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -216,7 +217,7 @@ export class ComplaintAssignmentService {
             await qr.release();
         }
     }
-    async reject(id: number, dto: RejectAssignmentDto, user: AuthUser) {
+    async reject(id: number, dto: RejectAssignmentDto, user: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -262,7 +263,7 @@ export class ComplaintAssignmentService {
             await qr.release();
         }
     }
-    async progress(id: number, dto: ProgressDto, user: AuthUser) {
+    async progress(id: number, dto: ProgressDto, user: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -301,7 +302,7 @@ export class ComplaintAssignmentService {
             await qr.release();
         }
     }
-    async resolve(id: number, dto: ResolveAssignmentDto, user: AuthUser) {
+    async resolve(id: number, dto: ResolveAssignmentDto, user: IAuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -357,7 +358,7 @@ export class ComplaintAssignmentService {
         }
         return await this.listAssignments(query, profile.staffProfileId);
     }
-    async findOne(id: number, user: AuthUser) {
+    async findOne(id: number, user: IAuthUser) {
         const assignment = await this.assignmentRepo
             .createQueryBuilder('a')
             .innerJoin('a.complaint', 'c')
@@ -402,8 +403,9 @@ export class ComplaintAssignmentService {
             .take(limit)
             .getManyAndCount();
         return {
-            message: 'Assignments retrieved successfully',
-            ...paginate(items, total, page, limit),
+          message: 'Assignments retrieved successfully',
+          data: items,
+          ...paginate(page, limit, total),
         };
     }
     private async lockComplaint(manager: EntityManager, complaintId: number) {
@@ -429,7 +431,7 @@ export class ComplaintAssignmentService {
             throw new NotFoundException('Assignment not found');
         return { assignment, complaint };
     }
-    private async loadOwned(manager: EntityManager, assignmentId: number, user: AuthUser) {
+    private async loadOwned(manager: EntityManager, assignmentId: number, user: IAuthUser) {
         const { assignment, complaint } = await this.loadLocked(manager, assignmentId);
         const profile = await manager.findOne(StaffProfile, {
             where: { staffProfileId: assignment.staffProfileId },

@@ -14,7 +14,7 @@ import { Roles } from '../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { AuditEntity } from '../common/decorators/audit-entity.decorator.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
-import type { AuthUser } from '../common/interfaces/auth-user.interface.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 
 @ApiTags('Assignments')
 @ApiBearerAuth()
@@ -31,7 +31,7 @@ export class ComplaintAssignmentController {
     @Body()
     dto: AssignComplaintDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.assignmentService.assign(dto, user);
     }
     
@@ -49,7 +49,7 @@ export class ComplaintAssignmentController {
     @ApiOperation({ summary: 'Assignments of the logged in staff member' })
     findMine(
     @CurrentUser()
-    user: AuthUser, 
+    user: IAuthUser, 
     @Query()
     query: AssignmentQueryDto) {
         return this.assignmentService.findMine(user.userId, query);
@@ -62,7 +62,7 @@ export class ComplaintAssignmentController {
     @Param('id', ParseIntPipe)
     id: number, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.assignmentService.findOne(id, user);
     }
 
@@ -75,7 +75,7 @@ export class ComplaintAssignmentController {
     @Body()
     dto: ReassignDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.assignmentService.reassign(id, dto, user);
     }
 
@@ -86,7 +86,7 @@ export class ComplaintAssignmentController {
     @Param('id', ParseIntPipe)
     id: number, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.assignmentService.accept(id, user);
     }
 
@@ -99,7 +99,7 @@ export class ComplaintAssignmentController {
     @Body()
     dto: RejectAssignmentDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.assignmentService.reject(id, dto, user);
     }
 
@@ -112,7 +112,7 @@ export class ComplaintAssignmentController {
     @Body()
     dto: ProgressDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.assignmentService.progress(id, dto, user);
     }
     
@@ -125,7 +125,7 @@ export class ComplaintAssignmentController {
     @Body()
     dto: ResolveAssignmentDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.assignmentService.resolve(id, dto, user);
     }
 }

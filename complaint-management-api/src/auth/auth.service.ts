@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ForbiddenException,
   Injectable,
   UnauthorizedException,
@@ -19,26 +18,10 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    const user = await this.usersService.createUser({
+    return this.usersService.createUser({
       ...dto,
       role: UserRoles.USER,
     });
-
-    if (!user) {
-      throw new BadRequestException('Something is wrong.');
-    }
-
-    return {
-      message: 'User Registertion Successful.',
-      data: {
-        userId: user.data.userId,
-        name: user.data.name,
-        email: user.data.email,
-        phone: user.data.phone,
-        role: user.data.role,
-        createdAt: user.data.createdAt,
-      },
-    };
   }
 
   async login(dto: LoginDto) {
@@ -48,9 +31,9 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const pass = await bcrypt.compare(dto.password, user.password);
+    const isPasswordValid = await bcrypt.compare(dto.password, user.password);
 
-    if (!pass) {
+    if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -58,22 +41,29 @@ export class AuthService {
       throw new ForbiddenException('Your account is deactivated');
     }
 
-    const access_token = this.jwtService.sign({
+    const accessToken = this.jwtService.sign({
       sub: user.userId,
       email: user.email,
-      role: user.role,
     });
 
-    const time = this.jwtService.decode(access_token) as {
+    const tokenPayload = this.jwtService.decode(accessToken) as {
       iat: number;
       exp: number;
-    };
+    } | null;
+
+    if (
+      !tokenPayload ||
+      typeof tokenPayload.iat !== 'number' ||
+      typeof tokenPayload.exp !== 'number'
+    ) {
+      throw new UnauthorizedException('Unable to generate access token');
+    }
 
     return {
       message: 'Login Successful',
       data: {
-        accessToken: access_token,
-        expiresIn: `${(time.exp - time.iat)/60} min`,
+        accessToken,
+        expiresIn: tokenPayload.exp - tokenPayload.iat,
         user: {
           userId: user.userId,
           name: user.name,
@@ -85,11 +75,6 @@ export class AuthService {
   }
 
   async profile(id: number) {
-    const user = await this.usersService.findById(id);
-
-    return {
-      message: `User with ID:${id} Profile Retrieved Successfully.`,
-      data: user.data,
-    };
+    return this.usersService.findById(id);
   }
 }

@@ -6,7 +6,6 @@ import {
   IsEmail,
   IsNotEmpty,
   Matches,
-  IsPhoneNumber,
   MinLength,
   IsEnum,
 } from 'class-validator';
@@ -28,7 +27,7 @@ export class CreateUserDto {
   name: string;
 
   @ApiProperty({
-    example: 'ars@gmail.com',
+    example: 'arafat.rahman3926@gmail.com',
     description: 'Unique email address',
     maxLength: 100,
   })
@@ -57,12 +56,15 @@ export class CreateUserDto {
 
   @ApiPropertyOptional({
     example: '+8801234567891',
-    description: 'Phone number',
+    description: 'International phone number',
   })
-  @IsPhoneNumber()
+  @IsString()
   @IsOptional()
-  @MaxLength(15)
-  phone?: string;
+  @MaxLength(20)
+  @Matches(/^\+[1-9]\d{1,14}$/, {
+    message: 'Phone number must be in international E.164 format',
+  })
+  phone?: string | null;
 
   @ApiProperty({
     enum: UserRoles,

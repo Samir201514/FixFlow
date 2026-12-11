@@ -1,7 +1,7 @@
 import { UserRoles } from '../enums/user-roles.enum.js';
 
-export interface AuthUser {
+export interface IAuthUser {
   userId: number;
-  email?: string;
+  email: string;
   role: UserRoles;
 }

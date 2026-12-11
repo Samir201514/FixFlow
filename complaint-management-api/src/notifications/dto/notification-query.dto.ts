@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsOptional } from 'class-validator';
-import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
+import { PaginationQueryDto } from '../../common/pagination/pagination-query.dto.js';
 import { NotificationType } from '../../common/enums/notification-type.enum.js';
 
 export class NotificationQueryDto extends PaginationQueryDto {
@@ -15,7 +15,10 @@ export class NotificationQueryDto extends PaginationQueryDto {
   @IsBoolean()
   isRead?: boolean;
 
-  @ApiPropertyOptional({ enum: NotificationType, example: NotificationType.ASSIGNED })
+  @ApiPropertyOptional({
+    enum: NotificationType,
+    example: NotificationType.ASSIGNED,
+  })
   @IsOptional()
   @IsEnum(NotificationType)
   type?: NotificationType;

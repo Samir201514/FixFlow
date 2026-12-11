@@ -4,7 +4,7 @@ import { EntityManager, IsNull, Repository } from 'typeorm';
 import { Notification } from './entities/notification.entity.js';
 import { NotificationType } from '../common/enums/notification-type.enum.js';
 import { NotificationQueryDto } from './dto/notification-query.dto.js';
-import { paginate } from '../common/helpers/paginate.helper.js';
+import { paginate } from '../common/pagination/pagination.util.js';
 
 type NotificationRow = {
   userId: number;
@@ -44,7 +44,7 @@ export class NotificationsService {
     const [items, total] = await qb.orderBy('n.createdAt', 'DESC')
       .skip((page - 1) * limit).take(limit).getManyAndCount();
     const mappedItems = items.map((item) => ({ ...item, isRead: item.readAt !== null }));
-    return { message: 'Notifications retrieved successfully', ...paginate(mappedItems, total, page, limit) };
+    return { message: 'Notifications retrieved successfully', data: mappedItems, ...paginate(page, limit, total) };
   }
 
   async markRead(id: number, userId: number) {

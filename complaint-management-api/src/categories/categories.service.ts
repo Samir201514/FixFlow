@@ -13,7 +13,7 @@ import { Complaint } from '../complaints/entities/complaint.entity.js';
 import { CreateCategoryDto } from './dto/create-category.dto.js';
 import { UpdateCategoryDto } from './dto/update-category.dto.js';
 import { CategoryQueryDto } from './dto/category-query.dto.js';
-import { paginate } from '../common/helpers/paginate.helper.js';
+import { paginate } from '../common/pagination/pagination.util.js';
 
 @Injectable()
 export class CategoriesService {
@@ -127,7 +127,8 @@ export class CategoriesService {
 
     return {
       message: 'Categories retrieved successfully',
-      ...paginate(items, total, page, limit),
+      data: items,
+      ...paginate(page, limit, total),
     };
   }
 

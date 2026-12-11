@@ -4,7 +4,7 @@ import { CreateComplaintAttachmentDto } from './dto/create-complaint-attachment.
 import { UpdateComplaintAttachmentDto } from './dto/update-complaint-attachment.dto.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
-import type { AuthUser } from '../common/interfaces/auth-user.interface.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 
 @UseGuards(JwtAuthGuard)
 @Controller('complaint-attachment')
@@ -15,7 +15,7 @@ export class ComplaintAttachmentController {
     @Body()
     dto: CreateComplaintAttachmentDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintAttachmentService.create(
             dto.complaintId,
             user.userId,

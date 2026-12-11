@@ -1,21 +1,16 @@
-
 import {
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-
 import { Feedback } from './entities/feedback.entity.js';
 import { Complaint } from '../complaints/entities/complaint.entity.js';
-
 import { CreateFeedbackDto } from './dto/create-feedback.dto.js';
 import { FeedbackQueryDto } from './dto/feedback-query.dto.js';
-
-import { paginate } from '../common/helpers/paginate.helper.js';
+import { paginate } from '../common/pagination/pagination.util.js';
 
 @Injectable()
 export class FeedbackService {
@@ -37,9 +32,7 @@ export class FeedbackService {
     }
 
     if (complaint.reporterId !== user.userId) {
-      throw new ForbiddenException(
-        'Only the reporter can give feedback',
-      );
+      throw new ForbiddenException('Only the reporter can give feedback');
     }
 
     if (complaint.status !== 'CLOSED') {
@@ -53,9 +46,7 @@ export class FeedbackService {
     });
 
     if (existing) {
-      throw new ConflictException(
-        'Feedback has already been submitted',
-      );
+      throw new ConflictException('Feedback has already been submitted');
     }
 
     try {
@@ -78,9 +69,7 @@ export class FeedbackService {
         'code' in error &&
         error.code === '23505'
       ) {
-        throw new ConflictException(
-          'Feedback has already been submitted',
-        );
+        throw new ConflictException('Feedback has already been submitted');
       }
 
       throw error;
@@ -97,10 +86,7 @@ export class FeedbackService {
       throw new NotFoundException('Complaint not found');
     }
 
-    if (
-      user.role !== 'ADMIN' &&
-      complaint.reporterId !== user.userId
-    ) {
+    if (user.role !== 'ADMIN' && complaint.reporterId !== user.userId) {
       throw new ForbiddenException('Access denied');
     }
 
@@ -128,11 +114,7 @@ export class FeedbackService {
     const qb = this.feedbackRepo
       .createQueryBuilder('f')
       .innerJoin('f.complaint', 'c')
-      .addSelect([
-        'c.complaintId',
-        'c.trackingCode',
-        'c.title',
-      ]);
+      .addSelect(['c.complaintId', 'c.trackingCode', 'c.title']);
 
     if (query.rating !== undefined) {
       qb.andWhere('f.rating = :rating', {
@@ -148,7 +130,8 @@ export class FeedbackService {
 
     return {
       message: 'Feedback retrieved successfully',
-      ...paginate(items, total, page, limit),
+      data: items,
+      ...paginate(page, limit, total),
     };
   }
 }

@@ -4,7 +4,7 @@ import { IsString, IsNotEmpty, IsEmail, MaxLength } from 'class-validator';
 
 export class LoginDto {
   @ApiProperty({
-    example: 'ars@gmail.com',
+    example: 'arafat.rahman3926@gmail.com',
     description: 'Unique email address of the user',
     maxLength: 150,
   })

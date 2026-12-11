@@ -1,11 +1,5 @@
-export function paginate<T>(
-  items: T[],
-  total: number,
-  page: number,
-  limit: number,
-) {
+export function paginate(page: number, limit: number, total: number) {
   return {
-    data: items,
     meta: {
       page,
       limit,
@@ -14,4 +8,3 @@ export function paginate<T>(
     },
   };
 }
-

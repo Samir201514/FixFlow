@@ -56,7 +56,7 @@ export class Complaint {
   resolvedAt: Date | null;
   @DeleteDateColumn({ type: 'timestamptz' })
   deletedAt: Date | null;
-  @ManyToOne('User', (user: User) => user.complaint, { onDelete: 'RESTRICT' })
+  @ManyToOne('User', (user: User) => user.complaints, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'reporter_id' })
   reporter: User;
   @ManyToOne('Category', (category: Category) => category.complaints, {

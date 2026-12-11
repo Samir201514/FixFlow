@@ -30,8 +30,12 @@ export class User {
   @Exclude()
   password: string;
 
-  @Column({ length: 15, nullable: true })
-  phone: string;
+  @Column({
+    type: 'varchar',
+    length: 20,
+    nullable: true,
+  })
+  phone: string | null;
 
   @Column({ type: 'enum', enum: UserRoles, default: UserRoles.USER })
   role: UserRoles;
@@ -46,17 +50,17 @@ export class User {
   updatedAt: Date;
 
   @DeleteDateColumn({ type: 'timestamptz' })
-  deletedAt: Date;
+  deletedAt: Date | null;
 
   @OneToOne(() => StaffProfile, (staffProfile) => staffProfile.user)
   staffProfile: Relation<StaffProfile>;
 
   @OneToMany(() => Complaint, (complaint: Complaint) => complaint.reporter)
-  complaint: Relation<Complaint[]>;
+  complaints: Relation<Complaint[]>;
 
   @OneToMany(
     () => Notification,
     (notification: Notification) => notification.user,
   )
-  notification: Relation<Notification[]>;
+  notifications: Relation<Notification[]>;
 }

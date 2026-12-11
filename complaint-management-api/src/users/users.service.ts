@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -15,6 +16,7 @@ import { Department } from '../department/entities/department.entity.js';
 import { ComplaintAssignment } from '../complaint-assignments/entities/complaint-assignment.entity.js';
 import { FindUserDto } from './dto/find-user.dto.js';
 import { UserRoles } from '../common/enums/user-roles.enum.js';
+import { paginate } from '../common/pagination/pagination.util.js';
 
 @Injectable()
 export class UsersService {
@@ -57,18 +59,30 @@ export class UsersService {
     );
 
     const create = await this.userRepo.create({ ...createUserDto });
-    const user = await this.userRepo.save(create);
-    return {
-      message: `User created successfully`,
-      data: {
-        userId: user.userId,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        createdAt: user.createdAt,
-      },
-    };
+    try {
+      const user = await this.userRepo.save(create);
+      return {
+        message: `User created successfully`,
+        data: {
+          userId: user.userId,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          role: user.role,
+          createdAt: user.createdAt,
+        },
+      };
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw new ConflictException('Email is already registered');
+      }
+      throw error;
+    }
   }
 
   async findAll(query: FindUserDto): Promise<{
@@ -117,6 +131,7 @@ export class UsersService {
 
     const [users, total] = await qb
       .orderBy('user.createdAt', 'DESC')
+      .addOrderBy('user.userId', 'DESC')
       .skip((query.page - 1) * query.limit)
       .take(query.limit)
       .getManyAndCount();
@@ -124,12 +139,7 @@ export class UsersService {
     return {
       message: `${total} Users Retrieved Successfully`,
       data: users,
-      meta: {
-        total,
-        page: query.page,
-        limit: query.limit,
-        totalPages: Math.ceil(total / query.limit),
-      },
+      ...paginate(query.page, query.limit, total),
     };
   }
 
@@ -144,14 +154,19 @@ export class UsersService {
       throw new ForbiddenException('User account is inactive');
     }
 
-    return { message: 'User Found.', data: user };
+    return {
+      message: `User with ID:${id} Profile Retrieved Successfully.`,
+      data: user,
+    };
   }
 
   async findByEmail(email: string): Promise<User | null> {
+    const normalizedEmail = email.trim().toLowerCase();
+
     return this.userRepo
       .createQueryBuilder('user')
       .addSelect('user.password')
-      .where('user.email = :email', { email })
+      .where('user.email = :email', { email: normalizedEmail })
       .getOne();
   }
 
@@ -159,7 +174,7 @@ export class UsersService {
     id: number,
     dto: UpdateUserDto,
     actor: { userId: number; role: UserRoles },
-  ): Promise<{ message: string; data: User }> {
+  ): Promise<{ message: string; data: Omit<User, 'password'> }> {
     const user = await this.userRepo.findOne({
       where: { userId: id },
       relations: { staffProfile: true },
@@ -196,13 +211,24 @@ export class UsersService {
       throw new ConflictException('Remove the staff profile first');
     }
 
-    Object.assign(user, dto);
+    const { password, ...userData } = dto;
+
+    Object.assign(user, userData);
+
+    if (password !== undefined) {
+      user.password = await bcrypt.hash(
+        password,
+        this.configService.getOrThrow<number>('BCRYPT_ROUNDS'),
+      );
+    }
 
     const updatedUser = await this.userRepo.save(user);
 
+    const { password: removedPassword, ...withoutPassUser } = updatedUser;
+
     return {
       message: 'User updated successfully',
-      data: updatedUser,
+      data: withoutPassUser,
     };
   }
 
@@ -222,6 +248,10 @@ export class UsersService {
       throw new ConflictException('You cannot delete your own account');
     }
 
+    if (actor.role !== UserRoles.ADMIN) {
+      throw new ConflictException('Only Admin can delete account');
+    }
+
     const assignment = await this.complaintAssignmentRepo
       .createQueryBuilder('assignment')
       .innerJoin('assignment.staffProfile', 'staffProfile')
@@ -232,7 +262,7 @@ export class UsersService {
       .getOne();
 
     if (assignment) {
-      throw new ConflictException('The user has active assignments');
+      throw new ConflictException('The Staff Member has active assignments');
     }
 
     await this.departmentRepo.update(
@@ -245,8 +275,51 @@ export class UsersService {
     await this.userRepo.softDelete(id);
 
     return {
-      message: 'User deleted successfully',
+      message: `User with ${id} Deleted successfully`,
       data: null,
+    };
+  }
+
+  async updateUserStatus(
+    id: number,
+    dto: UpdateUserDto,
+    actor: { userId: number; role: UserRoles },
+  ): Promise<{
+    message: string;
+    data: { userId: number; isActive: boolean };
+  }> {
+    if (dto.isActive === undefined) {
+      throw new BadRequestException('isActive is required');
+    }
+
+    const user = await this.userRepo.findOne({
+      where: { userId: id },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (actor.userId === id && dto.isActive === false) {
+      throw new ConflictException('You cannot deactivate your own account');
+    }
+
+    if (user.isActive === dto.isActive) {
+      throw new ConflictException(
+        `User account is already ${dto.isActive ? 'active' : 'inactive'}`,
+      );
+    }
+
+    user.isActive = dto.isActive!;
+
+    await this.userRepo.save(user);
+
+    return {
+      message: `User account ${dto.isActive ? 'activated' : 'deactivated'} successfully`,
+      data: {
+        userId: user.userId,
+        isActive: user.isActive,
+      },
     };
   }
 }

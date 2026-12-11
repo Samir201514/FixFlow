@@ -13,7 +13,7 @@ import { Roles } from '../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { AuditEntity } from '../common/decorators/audit-entity.decorator.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
-import type { AuthUser } from '../common/interfaces/auth-user.interface.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 @ApiTags('Complaints')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -26,7 +26,7 @@ export class ComplaintsController {
     @ApiOperation({ summary: 'Submit a complaint' })
     create(
     @CurrentUser()
-    user: AuthUser, 
+    user: IAuthUser, 
     @Body()
     dto: CreateComplaintDto) {
         return this.complaintsService.create(user.userId, dto);
@@ -44,7 +44,7 @@ export class ComplaintsController {
     @ApiOperation({ summary: 'List the complaints I reported' })
     findMine(
     @CurrentUser()
-    user: AuthUser, 
+    user: IAuthUser, 
     @Query()
     query: ComplaintQueryDto) {
         return this.complaintsService.findMine(user.userId, query);
@@ -55,7 +55,7 @@ export class ComplaintsController {
     @Param('trackingCode')
     trackingCode: string, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintsService.findByTrackingCode(trackingCode, user);
     }
     @Get(':id')
@@ -64,7 +64,7 @@ export class ComplaintsController {
     @Param('id', ParseIntPipe)
     id: number, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintsService.findOne(id, user);
     }
     @Get(':id/history')
@@ -73,7 +73,7 @@ export class ComplaintsController {
     @Param('id', ParseIntPipe)
     id: number, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintsService.getHistory(id, user);
     }
     @Patch(':id')
@@ -85,7 +85,7 @@ export class ComplaintsController {
     @Body()
     dto: UpdateComplaintDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintsService.update(id, dto, user);
     }
     @Delete(':id')
@@ -95,7 +95,7 @@ export class ComplaintsController {
     @Param('id', ParseIntPipe)
     id: number, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintsService.remove(id, user);
     }
     @Patch(':id/review')
@@ -107,7 +107,7 @@ export class ComplaintsController {
     @Body()
     dto: ReviewComplaintDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintsService.review(id, dto, user);
     }
     @Patch(':id/confirm')
@@ -117,7 +117,7 @@ export class ComplaintsController {
     @Param('id', ParseIntPipe)
     id: number, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintsService.confirm(id, user);
     }
     @Patch(':id/reopen')
@@ -129,7 +129,7 @@ export class ComplaintsController {
     @Body()
     dto: ReopenComplaintDto, 
     @CurrentUser()
-    user: AuthUser) {
+    user: IAuthUser) {
         return this.complaintsService.reopen(id, dto, user);
     }
 }
