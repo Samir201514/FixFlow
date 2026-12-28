@@ -15,23 +15,31 @@ import { ComplaintAssignment } from '../complaint-assignments/entities/complaint
 import { AssignmentStatus } from '../complaint-assignments/enums/assignment-status.enum.js';
 import { ComplaintTag } from '../complaint-tags/entities/complaint-tag.entity.js';
 import { ComplaintTagService } from '../complaint-tags/complaint-tags.service.js';
+import { Tag } from '../tag/entities/tag.entity.js';
 import { ComplaintHistoryService } from '../complaint-history/complaint-history.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../common/enums/notification-type.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
 import type { AuthUser } from '../common/interfaces/auth-user.interface.js';
 import { paginate } from '../common/helpers/paginate.helper.js';
+
 const ACTIVE_STATUSES = [AssignmentStatus.ACTIVE, AssignmentStatus.ACCEPTED];
 
 @Injectable()
 export class ComplaintsService {
     constructor(
-    @InjectRepository(Complaint)
-    private readonly complaintRepo: Repository<Complaint>, 
-    @InjectRepository(Category)
-    private readonly categoryRepo: Repository<Category>, 
-    @InjectRepository(ComplaintAssignment)
-    private readonly assignmentRepo: Repository<ComplaintAssignment>, private readonly dataSource: DataSource, private readonly tagsService: ComplaintTagService, private readonly historyService: ComplaintHistoryService, private readonly notificationsService: NotificationsService) { }
+        @InjectRepository(Complaint)
+        private readonly complaintRepo: Repository<Complaint>,
+        @InjectRepository(Category)
+        private readonly categoryRepo: Repository<Category>,
+        @InjectRepository(ComplaintAssignment)
+        private readonly assignmentRepo: Repository<ComplaintAssignment>,
+        private readonly dataSource: DataSource,
+        private readonly tagsService: ComplaintTagService,
+        private readonly historyService: ComplaintHistoryService,
+        private readonly notificationsService: NotificationsService,
+    ) {}
+
     async assertCanView(complaintId: number, user: AuthUser): Promise<Complaint> {
         const complaint = await this.complaintRepo.findOne({ where: { complaintId } });
         if (!complaint)
@@ -52,6 +60,7 @@ export class ComplaintsService {
         }
         throw new ForbiddenException('You do not have access to this complaint');
     }
+
     async create(reporterId: number, dto: CreateComplaintDto) {
         const category = await this.categoryRepo.findOne({
             where: { categoryId: dto.categoryId },
@@ -96,12 +105,15 @@ export class ComplaintsService {
             await qr.release();
         }
     }
+
     async findAll(query: ComplaintQueryDto) {
         return await this.buildListQuery(query);
     }
+
     async findMine(reporterId: number, query: ComplaintQueryDto) {
         return await this.buildListQuery(query, reporterId);
     }
+
     private async buildListQuery(query: ComplaintQueryDto, reporterId?: number) {
         const { page = 1, limit = 10 } = query;
         const qb = this.complaintRepo
@@ -126,7 +138,8 @@ export class ComplaintsService {
                 .subQuery()
                 .select('ct.complaintId')
                 .from(ComplaintTag, 'ct')
-                .where('ct.tagId = :tagId')
+                .innerJoin(Tag, 't', 't.name = ct.tagName')
+                .where('t.tagId = :tagId')
                 .getQuery();
             qb.andWhere(`c.complaintId IN ${withTag}`).setParameter('tagId', query.tagId);
         }
@@ -168,17 +181,20 @@ export class ComplaintsService {
             ...paginate(items, total, page, limit),
         };
     }
+
     async findOne(id: number, user: AuthUser) {
         await this.assertCanView(id, user);
         const data = await this.loadDetail(id);
         return { message: 'Complaint retrieved successfully', data };
     }
+
     async findByTrackingCode(trackingCode: string, user: AuthUser) {
         const found = await this.complaintRepo.findOne({ where: { trackingCode } });
         if (!found)
             throw new NotFoundException('Complaint not found');
         return await this.findOne(found.complaintId, user);
     }
+
     private async loadDetail(id: number) {
         const complaint = await this.complaintRepo
             .createQueryBuilder('c')
@@ -228,7 +244,7 @@ export class ComplaintsService {
 
         return { message: 'History retrieved successfully', data };
     }
-    
+
     async update(id: number, dto: UpdateComplaintDto, user: AuthUser) {
         const complaint = await this.loadEditable(id, user);
         if (dto.categoryId !== undefined) {
@@ -238,6 +254,7 @@ export class ComplaintsService {
         await this.complaintRepo.save(complaint);
         return { message: 'Complaint updated successfully', data: complaint };
     }
+
     async remove(id: number, user: AuthUser) {
         const complaint = await this.loadEditable(id, user);
         const activeCount = await this.assignmentRepo.count({
@@ -249,6 +266,7 @@ export class ComplaintsService {
         await this.complaintRepo.softDelete(complaint.complaintId);
         return { message: 'Complaint deleted successfully', data: null };
     }
+
     private async loadEditable(id: number, user: AuthUser): Promise<Complaint> {
         const complaint = await this.complaintRepo.findOne({ where: { complaintId: id } });
         if (!complaint)
@@ -264,6 +282,7 @@ export class ComplaintsService {
         }
         return complaint;
     }
+
     async review(id: number, dto: ReviewComplaintDto, admin: AuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
@@ -307,6 +326,7 @@ export class ComplaintsService {
             await qr.release();
         }
     }
+
     async confirm(id: number, user: AuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
@@ -350,6 +370,7 @@ export class ComplaintsService {
             await qr.release();
         }
     }
+
     async reopen(id: number, dto: ReopenComplaintDto, user: AuthUser) {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
@@ -394,6 +415,7 @@ export class ComplaintsService {
             await qr.release();
         }
     }
+
     private async lockComplaint(manager: EntityManager, id: number) {
         const complaint = await manager.findOne(Complaint, {
             where: { complaintId: id },
@@ -403,6 +425,7 @@ export class ComplaintsService {
             throw new NotFoundException('Complaint not found');
         return complaint;
     }
+
     private async assertActiveCategory(manager: EntityManager, categoryId: number) {
         const category = await manager.findOne(Category, { where: { categoryId } });
         if (!category || !category.isActive) {
@@ -410,6 +433,7 @@ export class ComplaintsService {
         }
         return category;
     }
+
     private async findLatestAssignment(manager: EntityManager, complaintId: number) {
         return await manager.findOne(ComplaintAssignment, {
             where: { complaintId },
