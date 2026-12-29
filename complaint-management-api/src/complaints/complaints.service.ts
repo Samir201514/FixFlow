@@ -15,6 +15,7 @@ import { ComplaintAssignment } from '../complaint-assignments/entities/complaint
 import { AssignmentStatus } from '../complaint-assignments/enums/assignment-status.enum.js';
 import { ComplaintTag } from '../complaint-tags/entities/complaint-tag.entity.js';
 import { ComplaintTagService } from '../complaint-tags/complaint-tags.service.js';
+import { Tag } from '../tag/entities/tag.entity.js';
 import { ComplaintHistoryService } from '../complaint-history/complaint-history.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../common/enums/notification-type.enum.js';
@@ -52,6 +53,7 @@ export class ComplaintsService {
         }
         throw new ForbiddenException('You do not have access to this complaint');
     }
+
     async create(reporterId: number, dto: CreateComplaintDto) {
         const category = await this.categoryRepo.findOne({
             where: { categoryId: dto.categoryId },
@@ -96,12 +98,15 @@ export class ComplaintsService {
             await qr.release();
         }
     }
+
     async findAll(query: ComplaintQueryDto) {
         return await this.buildListQuery(query);
     }
+
     async findMine(reporterId: number, query: ComplaintQueryDto) {
         return await this.buildListQuery(query, reporterId);
     }
+
     private async buildListQuery(query: ComplaintQueryDto, reporterId?: number) {
         const { page = 1, limit = 10 } = query;
         const qb = this.complaintRepo
@@ -126,7 +131,8 @@ export class ComplaintsService {
                 .subQuery()
                 .select('ct.complaintId')
                 .from(ComplaintTag, 'ct')
-                .where('ct.tagId = :tagId')
+                .innerJoin(Tag, 't', 't.name = ct.tagName')
+                .where('t.tagId = :tagId')
                 .getQuery();
             qb.andWhere(`c.complaintId IN ${withTag}`).setParameter('tagId', query.tagId);
         }
@@ -180,6 +186,7 @@ export class ComplaintsService {
             throw new NotFoundException('Complaint not found');
         return await this.findOne(found.complaintId, user);
     }
+
     private async loadDetail(id: number) {
         const complaint = await this.complaintRepo
             .createQueryBuilder('c')
@@ -395,6 +402,7 @@ export class ComplaintsService {
             await qr.release();
         }
     }
+
     private async lockComplaint(manager: EntityManager, id: number) {
         const complaint = await manager.findOne(Complaint, {
             where: { complaintId: id },
@@ -404,6 +412,7 @@ export class ComplaintsService {
             throw new NotFoundException('Complaint not found');
         return complaint;
     }
+
     private async assertActiveCategory(manager: EntityManager, categoryId: number) {
         const category = await manager.findOne(Category, { where: { categoryId } });
         if (!category || !category.isActive) {
@@ -411,6 +420,7 @@ export class ComplaintsService {
         }
         return category;
     }
+
     private async findLatestAssignment(manager: EntityManager, complaintId: number) {
         return await manager.findOne(ComplaintAssignment, {
             where: { complaintId },
