@@ -29,12 +29,18 @@ The following entities are present in the source snapshot.
 | Complaint (`complaints`) | Main reported issue | Belongs to reporter User and Category; has assignments, history, tags, attachments, notifications, optional feedback |
 | ComplaintAssignment (`complaint_assignments`) | Staff assignment lifecycle | Belongs to Complaint, StaffProfile, and assigning User |
 | ComplaintHistory (`complaint_history`) | Complaint status history | Belongs to Complaint and changed-by User |
-| ComplaintAttachment (`complaint_attachments`) | Attachment metadata | Belongs to Complaint and uploader User |
+| ComplaintAttachment (`complaint_attachments`) | Attachment metadata and image storage reference | Belongs to Complaint and uploader User |
 | ComplaintTag (`complaint_tags`) | Tag association on a complaint | Belongs to Complaint; stores `tagName` |
 | Tag | Tag catalogue | Has complaint-tag relations in entity mapping |
 | Notification | User notification and read state | Belongs to User; optionally references Complaint |
 | Feedback | Feedback for a complaint | One-to-one Complaint relationship |
 | Audit | Intended audit record | Empty class in this snapshot; no mapped table fields are defined |
+
+### Complaint attachment persistence
+
+`complaint_attachments` stores `complaintId`, `uploader_id`, the original `fileName`, `fileUrl`, nullable `fileType`, nullable `stored_file_name`, nullable `fileSize`, and `uploadedAt`. The stored filename is a server-generated UUID, not a path. Metadata-only records continue to use null for `stored_file_name` and `fileSize`; uploaded images store their actual MIME type and byte size. The binary file remains on local disk, not in PostgreSQL. Deleting a complaint cascades to its attachment rows. Deleting an uploader is restricted while their attachment rows exist.
+
+Indexes cover `complaintId` and `uploaderId` so complaint and uploader filtered reads can be queried efficiently. Adding the two nullable metadata columns changes the entity schema; the development TypeORM configuration uses `synchronize: true`, but production deployments must apply a reviewed database migration before disabling synchronization. Local files are not managed by a database migration.
 
 ## 3. Relationship overview
 

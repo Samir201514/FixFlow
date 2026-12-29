@@ -9,6 +9,7 @@ import { ComplaintsService } from './complaints.service.js';
 import { ComplaintStatus } from './enums/complaint-status.enum.js';
 import { Priority } from './enums/priority.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
+import { AssignmentStatus } from '../complaint-assignments/enums/assignment-status.enum.js';
 
 describe('ComplaintsService', () => {
     let service: ComplaintsService;
@@ -144,19 +145,80 @@ describe('ComplaintsService', () => {
             await expect(service.assertCanView(5, otherUser)).rejects.toThrow(ForbiddenException);
         });
 
-        it('should allow assigned staff to view the complaint', async () => {
+        it.each([AssignmentStatus.ACTIVE, AssignmentStatus.ACCEPTED])(
+            'should allow staff with a %s assignment to view the complaint',
+            async (assignmentStatus) => {
             const complaint = { complaintId: 5, reporterId: 10 };
             complaintRepo.findOne.mockResolvedValue(complaint);
-            const qb = {
+            let allowedStatuses: AssignmentStatus[] = [];
+            const qb: any = {
                 innerJoin: vi.fn().mockReturnThis(),
                 where: vi.fn().mockReturnThis(),
-                andWhere: vi.fn().mockReturnThis(),
-                getExists: vi.fn().mockResolvedValue(true),
+                andWhere: vi.fn((_condition, parameters) => {
+                    if (parameters?.activeStatuses) {
+                        allowedStatuses = parameters.activeStatuses;
+                    }
+                    return qb;
+                }),
+                getExists: vi.fn(async () =>
+                    allowedStatuses.includes(assignmentStatus),
+                ),
             };
             assignmentRepo.createQueryBuilder.mockReturnValue(qb);
 
             const result = await service.assertCanView(5, staffUser);
             expect(result).toEqual(complaint);
+            expect(qb.andWhere).toHaveBeenCalledWith(
+                'a.status IN (:...activeStatuses)',
+                {
+                    activeStatuses: [
+                        AssignmentStatus.ACTIVE,
+                        AssignmentStatus.ACCEPTED,
+                    ],
+                },
+            );
+            },
+        );
+
+        it.each([
+            AssignmentStatus.REJECTED,
+            AssignmentStatus.REASSIGNED,
+            AssignmentStatus.COMPLETED,
+        ])(
+            'should deny staff with a %s assignment access to the complaint',
+            async (assignmentStatus) => {
+                const complaint = { complaintId: 5, reporterId: 10 };
+                complaintRepo.findOne.mockResolvedValue(complaint);
+                let allowedStatuses: AssignmentStatus[] = [];
+                const qb: any = {
+                    innerJoin: vi.fn().mockReturnThis(),
+                    where: vi.fn().mockReturnThis(),
+                    andWhere: vi.fn((_condition, parameters) => {
+                        if (parameters?.activeStatuses) {
+                            allowedStatuses = parameters.activeStatuses;
+                        }
+                        return qb;
+                    }),
+                    getExists: vi.fn(async () =>
+                        allowedStatuses.includes(assignmentStatus),
+                    ),
+                };
+                assignmentRepo.createQueryBuilder.mockReturnValue(qb);
+
+                await expect(
+                    service.assertCanView(5, staffUser),
+                ).rejects.toThrow(ForbiddenException);
+            },
+        );
+
+        it('should allow administrators to view complaints without assignment checks', async () => {
+            const complaint = { complaintId: 5, reporterId: 10 };
+            complaintRepo.findOne.mockResolvedValue(complaint);
+
+            await expect(service.assertCanView(5, adminUser)).resolves.toEqual(
+                complaint,
+            );
+            expect(assignmentRepo.createQueryBuilder).not.toHaveBeenCalled();
         });
     });
 

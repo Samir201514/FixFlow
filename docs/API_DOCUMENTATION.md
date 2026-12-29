@@ -139,9 +139,13 @@ All routes use JWT and RolesGuard at controller level.
 
 | Method | Endpoint | Declared role/access | Purpose |
 |---|---|---|---|
-| POST | `/complaint-attachment` | Declared JWT guard; route unavailable | Create attachment metadata |
-| PATCH | `/complaint-attachment/:id` | Declared JWT guard; route unavailable | Update attachment metadata |
-| DELETE | `/complaint-attachment/:id` | Declared JWT guard; route unavailable | Delete attachment metadata |
+| POST | `/complaint-attachment` | JWT; complaint reporter, currently assigned staff, or ADMIN | Create attachment metadata without uploading a binary file |
+| POST | `/complaint-attachment/complaint/:complaintId/upload` | JWT; complaint reporter, currently assigned staff, or ADMIN | Upload a JPEG, PNG, or WebP image using multipart form field `file` |
+| GET | `/complaint-attachment/complaint/:complaintId` | JWT; complaint reporter, currently assigned staff, or ADMIN | List attachments for a complaint |
+| GET | `/complaint-attachment/:id` | JWT; complaint reporter, currently assigned staff, or ADMIN | Get attachment metadata |
+| GET | `/complaint-attachment/:id/image` | JWT; complaint reporter, currently assigned staff, or ADMIN | Stream the uploaded image bytes |
+| PATCH | `/complaint-attachment/:id` | JWT; uploader, complaint reporter, or ADMIN | Update metadata; uploaded-image URL and MIME type, complaint, and uploader are immutable |
+| DELETE | `/complaint-attachment/:id` | JWT; uploader, complaint reporter, or ADMIN | Delete attachment metadata and its stored image |
 | GET | `/notifications` | JWT | List current user's notifications |
 | PATCH | `/notifications/read-all` | JWT | Mark current user's notifications as read |
 | PATCH | `/notifications/:id/read` | JWT | Mark one notification as read |
@@ -149,7 +153,47 @@ All routes use JWT and RolesGuard at controller level.
 | GET | `/complaints/:id/feedback` | JWT | Get feedback for a complaint |
 | GET | `/feedback` | ADMIN | List feedback |
 
-The attachment controller accepts JSON DTOs and does not declare a multipart file interceptor, so binary upload behavior is not established. More importantly, `ComplaintAttachmentModule` does not register the controller in its `controllers` array. The module is imported by `AppModule`, but these three paths are not mapped and currently return `404 Not Found`; the declared JWT guard therefore does not make them usable endpoints.
+Complaint authorization reuses the complaint service rules: reporters and ADMIN users may access a complaint, while STAFF users may access a complaint only with an `ACTIVE` or `ACCEPTED` assignment. Upload accepts only JPEG, PNG, or WebP image content, with a maximum size of 5 MiB. Validation checks the declared MIME type, image dimensions, and format-specific structure (including PNG chunk checksums and image-data markers); it does not fully decode image pixels. Multer rejects oversized requests with `413 Payload Too Large`; unsupported or malformed image types return `415 Unsupported Media Type`; a missing `file` field returns `400 Bad Request`.
+
+Metadata-only attachment `fileUrl` values may be HTTP(S) URLs or relative paths. The API stores these values but never fetches them. For uploaded-image records, `fileName` may be edited, but the generated `fileUrl` and detected `fileType` cannot be changed.
+
+Filesystem cleanup failures are logged and surfaced as `500 Internal Server Error`. If final image cleanup fails after a successful metadata deletion, the attachment row has already been deleted and a staged file may remain on disk; the application does not currently run a background cleanup worker.
+
+The binary response from `GET /complaint-attachment/:id/image` is streamed with the stored image MIME type and is not wrapped in the normal JSON response envelope. File paths are resolved only from the server-generated storage name; clients cannot choose storage paths.
+
+Example upload:
+
+```http
+POST /complaint-attachment/complaint/7/upload
+Authorization: Bearer <access-token>
+
+file: <select a .jpg, .jpeg, .png, or .webp image>
+```
+
+Send this as `multipart/form-data`; clients such as Postman set the required boundary automatically.
+
+Successful upload response (standard response envelope):
+
+```json
+{
+  "success": true,
+  "message": "Request successful",
+  "data": {
+    "attachmentId": 42,
+    "complaintId": 7,
+    "uploaderId": 10,
+    "fileName": "evidence.png",
+    "fileUrl": "/complaint-attachment/42/image",
+    "fileType": "image/png",
+    "storedFileName": "server-generated-uuid",
+    "fileSize": 48213,
+    "uploadedAt": "2026-12-30T00:00:00.000Z"
+  },
+  "meta": null
+}
+```
+
+In Postman, send this request as **Body → form-data** with a `file` field of type **File**. Select a local image and configure a bearer access token; leave `Content-Type` unset so Postman creates the multipart boundary.
 
 ## 10. Audit scaffold
 

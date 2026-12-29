@@ -1,0 +1,17 @@
+$kind: http-request
+method: GET
+url: "{{baseUrl}}/complaint-attachment/:id/image"
+order: 5000
+pathVariables:
+  - key: id
+    value: "{{attachmentId}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Image retrieval returns 200 OK', function () {
+        pm.response.to.have.status(200);
+      });
+      pm.test('Response has an image Content-Type', function () {
+        pm.expect(pm.response.headers.get('Content-Type')).to.match(/^image\/(jpeg|png|webp)/);
+      });

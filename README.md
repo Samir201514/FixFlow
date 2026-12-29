@@ -158,9 +158,15 @@ You can execute this command through pgAdmin or the PostgreSQL command-line inte
 
 ### 5. Configure Environment Variables
 
-Create a `.env` file inside the `complaint-management-api` directory.
+From the `complaint-management-api` directory, copy `.env.example` to `.env`:
 
-Use the following configuration as a reference. Ensure the variable names match the application's environment validation schema.
+```powershell
+Copy-Item .env.example .env
+```
+
+The application loads `.env`; `.env.example` is a template and is not loaded directly. Replace the database and JWT placeholders in `.env`. The template includes the attachment storage settings shown below.
+
+Ensure the variable names match the application's environment validation schema.
 
 ```env
 # Application
@@ -178,6 +184,10 @@ DB_DATABASE=fixflow_db
 JWT_SECRET_KEY=replace_with_a_secure_random_secret
 JWT_EXPIRES_IN=15m
 REFRESH_TOKEN_TTL_DAYS=7
+
+# Local complaint image storage (5 MiB maximum)
+UPLOAD_DIR=./uploads
+MAX_FILE_SIZE=5242880
 ```
 
 **Important:**
@@ -186,6 +196,14 @@ REFRESH_TOKEN_TTL_DAYS=7
 - Use a strong, unique JWT secret.
 - Never commit your `.env` file or expose database credentials.
 - Keep `.env.example` limited to placeholder values.
+- `UPLOAD_DIR` is created automatically and is ignored by Git. Uploaded complaint images are stored there and served only through authenticated API routes.
+- `MAX_FILE_SIZE` may be lowered for an environment but cannot exceed 5 MiB.
+
+### Testing complaint image uploads with Postman
+
+Use the existing [Complaint Attachment requests](./postman/collections/FixFlow%20Complaint%20Management%20API/Complaint%20Attachment/) in the FixFlow Postman collection. Configure its `baseUrl`, `accessToken`, `complaintId`, and `imagePath` variables. For **Upload image**, set the `file` form-data field to type **File** and select a local `.jpg`, `.jpeg`, `.png`, or `.webp` image (maximum 5 MiB). Do not set the multipart `Content-Type` header manually. Then run **List attachments**, **Get attachment**, **Get attachment image**, and **Delete attachment**. **Upload without file** demonstrates the expected 400 response.
+
+Local disk storage is intended for development or a single server with persistent storage. Back up the `UPLOAD_DIR` directory and use a shared persistent mount if multiple API instances must access the same image files.
 
 ### 6. Run the Application
 
@@ -254,7 +272,7 @@ The application is organized into the following functional modules:
 | Complaints            | Complaint creation, retrieval, and management |
 | Assignments           | Complaint assignment and staff workflow       |
 | Complaint History     | Complaint status history                      |
-| Complaint Attachments | Attachment controller is present but its routes are not registered in the module |
+| Complaint Attachments | JWT-protected metadata CRUD and local JPEG, PNG, and WebP uploads |
 | Complaint Tags        | Tag association with complaints               |
 | Tags                  | Tag management                                |
 | Notifications         | User notifications                            |

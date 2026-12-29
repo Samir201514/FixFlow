@@ -5,6 +5,9 @@ variables:
   accessToken: ""
   refreshToken: ""
   sessionId: ""
+  complaintId: "1"
+  attachmentId: "1"
+  imagePath: "C:/path/to/image.jpg"
 auth:
   type: bearer
   credentials:

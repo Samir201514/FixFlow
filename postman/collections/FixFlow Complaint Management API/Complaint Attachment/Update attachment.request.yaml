@@ -1,10 +1,10 @@
 $kind: http-request
 method: PATCH
-url: '{{baseUrl}}/complaint-attachment/:id'
-order: 2000
+url: "{{baseUrl}}/complaint-attachment/:id"
+order: 6000
 pathVariables:
   - key: id
-    value: '1'
+    value: "1"
 headers:
   Content-Type: application/json
 body:

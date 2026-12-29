@@ -18,6 +18,10 @@ export const envValidationSchema = Joi.object({
   BCRYPT_ROUNDS: Joi.number().min(10).default(10),
   REFRESH_TOKEN_TTL_DAYS: Joi.number().integer().positive().default(7),
 
-  UPLOAD_DIR: Joi.string().default('./uploads'),
-  MAX_FILE_SIZE: Joi.number().default(5000),
+  UPLOAD_DIR: Joi.string().min(1).default('./uploads'),
+  MAX_FILE_SIZE: Joi.number()
+    .integer()
+    .min(1)
+    .max(5 * 1024 * 1024)
+    .default(5 * 1024 * 1024),
 });

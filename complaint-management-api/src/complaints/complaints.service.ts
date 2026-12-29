@@ -47,6 +47,9 @@ export class ComplaintsService {
                 .innerJoin('a.staffProfile', 'sp')
                 .where('a.complaintId = :complaintId', { complaintId })
                 .andWhere('sp.userId = :userId', { userId: user.userId })
+                .andWhere('a.status IN (:...activeStatuses)', {
+                    activeStatuses: ACTIVE_STATUSES,
+                })
                 .getExists();
             if (assigned)
                 return complaint;

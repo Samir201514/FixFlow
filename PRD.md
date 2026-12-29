@@ -77,7 +77,7 @@ See `docs/ARCHITECTURE.md` for the current technical design and `docs/DATABASE.m
 
 ## 7. API expectations
 
-The controllers expose endpoints for authentication, users, complaints, assignments, departments, staff profiles, categories, tags, complaint tags, notifications, and feedback. An attachment controller declares metadata routes, but `ComplaintAttachmentModule` does not register that controller, so those routes are unavailable in the running API. The audit controller exposes CRUD-shaped routes, but its service and entity are scaffolds rather than a functioning persistent audit implementation.
+The controllers expose endpoints for authentication, users, complaints, assignments, departments, staff profiles, categories, tags, complaint tags, notifications, feedback, and complaint attachments. Attachment support includes authenticated metadata operations and local image uploads for JPEG, PNG, and WebP (up to 5 MiB); the audit controller exposes CRUD-shaped routes, but its service and entity are scaffolds rather than a functioning persistent audit implementation.
 
 The route inventory and declared controller-level access rules are maintained in `docs/API_DOCUMENTATION.md`.
 
@@ -100,7 +100,7 @@ The following are directly observable in the supplied archive:
 1. `src/app.module.ts` configures TypeORM with `synchronize: true`. This should not be treated as a production migration strategy.
 2. `src/audit/entities/audit.entity.ts` exports an empty class, and `src/audit/audit.service.ts` returns placeholder strings. The audit CRUD routes are not a completed persistent audit feature.
 3. `src/tag/tag.controller.ts` has `@Roles()` metadata but does not apply `JwtAuthGuard` or `RolesGuard` at controller level. Metadata alone does not enforce the declared roles.
-4. `src/complaint-attachment/complaint-attachment.controller.ts` accepts JSON DTOs and does not declare a multipart upload interceptor; additionally, the controller is not registered in its module, so its routes are unavailable. Do not describe it as a working metadata API or verified binary file-upload endpoint.
+4. Complaint images are stored on local disk, so multiple application instances do not share files unless they use a shared mounted upload directory. There is no cloud object-storage integration or automatic cleanup for files orphaned by external filesystem changes.
 5. The supplied test files include the default app controller unit test and an e2e app test. The archive does not establish comprehensive tests for all business workflows.
 6. The `REJECTED` complaint status has no transition entry in the current transition utility.
 

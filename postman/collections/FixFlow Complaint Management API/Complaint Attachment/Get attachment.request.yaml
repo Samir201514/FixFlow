@@ -1,0 +1,20 @@
+$kind: http-request
+method: GET
+url: "{{baseUrl}}/complaint-attachment/:id"
+order: 4000
+pathVariables:
+  - key: id
+    value: "{{attachmentId}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Attachment metadata returns 200 OK', function () {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('Response contains attachment metadata', function () {
+        pm.expect(body.data.attachmentId).to.eql(Number(pm.collectionVariables.get('attachmentId')));
+        pm.expect(body.data.fileName).to.be.a('string');
+        pm.expect(body.data.fileType).to.be.a('string');
+      });

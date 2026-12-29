@@ -43,6 +43,7 @@ The diagram represents the broad application structure. Individual modules may h
 | Authentication | Passport JWT and `@nestjs/jwt` |
 | Password hashing | bcrypt |
 | DTO validation | class-validator, class-transformer, Joi |
+| Image metadata parsing | image-size |
 | API documentation | @nestjs/swagger |
 | Tests | Vitest, Supertest |
 | Lint / format | Oxlint, Prettier |
@@ -72,7 +73,7 @@ The middleware sequence registered in `AppModule` is `RequestIdMiddleware` follo
 | Complaints | Complaint submission, lookup, review, update, confirmation, reopening |
 | Complaint assignments | Assign, reassign, accept, reject, progress, resolve |
 | Complaint history | Complaint status history |
-| Complaint attachments | Attachment metadata service/controller scaffold; controller is not registered, so its routes are unavailable |
+| Complaint attachments | JWT-protected metadata CRUD and Multer-based local image storage; validates JPEG, PNG, and WebP structure and delegates complaint access checks to ComplaintsService |
 | Complaint tags | Associate tags with complaints |
 | Categories | Complaint categories and default priority |
 | Tags | Tag catalogue |
@@ -128,5 +129,5 @@ The supplied archive contains a default app controller unit test and an app e2e 
 
 - Audit service/entity are placeholders.
 - Tag role metadata is not guarded in the current controller.
-- The attachment controller is not listed in `ComplaintAttachmentModule.controllers`, so its declared routes are not registered. Its DTOs also do not establish binary upload handling.
+- The attachment API stores JPEG, PNG, and WebP files on local disk (maximum 5 MiB) and stores their metadata plus generated storage name in PostgreSQL. `UPLOAD_DIR` selects the local directory; files are not served statically and are streamed through an authenticated attachment route.
 - The current database setup uses `synchronize: true`.
