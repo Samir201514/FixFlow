@@ -13,15 +13,15 @@ import { UpdateComplaintDto } from './dto/update-complaint.dto.js';
 import { ReviewComplaintDto } from './dto/review-complaint.dto.js';
 import { ReopenComplaintDto } from './dto/reopen-complaint.dto.js';
 import { ComplaintQueryDto } from './dto/complaint-query.dto.js';
-import { ComplaintStatus } from './enums/complaint-status.enum.js';
-import { assertTransition } from './utils/complaint-transition.js';
+import { ComplaintStatus } from '../common/enums/complaint-status.enum.js';
+import { assertTransition } from '../common/utils/complaint-transition.js';
 import {
   buildTemporaryTrackingCode,
   buildTrackingCode,
-} from './utils/tracking-code.js';
+} from '../common/utils/tracking-code.js';
 import { Category } from '../categories/entities/category.entity.js';
 import { ComplaintAssignment } from '../complaint-assignments/entities/complaint-assignment.entity.js';
-import { AssignmentStatus } from '../complaint-assignments/enums/assignment-status.enum.js';
+import { AssignmentStatus } from '../common/enums/assignment-status.enum.js';
 import { Tag } from '../tag/entities/tag.entity.js';
 import { ComplaintHistoryService } from '../complaint-history/complaint-history.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';

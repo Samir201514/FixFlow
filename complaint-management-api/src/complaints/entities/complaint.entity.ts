@@ -13,8 +13,8 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { Priority } from '../enums/priority.enum.js';
-import { ComplaintStatus } from '../enums/complaint-status.enum.js';
+import { Priority } from '../../common/enums/priority.enum.js';
+import { ComplaintStatus } from '../../common/enums/complaint-status.enum.js';
 import type { User } from '../../users/entities/user.entity.js';
 import type { Category } from '../../categories/entities/category.entity.js';
 import type { Tag } from '../../tag/entities/tag.entity.js';
