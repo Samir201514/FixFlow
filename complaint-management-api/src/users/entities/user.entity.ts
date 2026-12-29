@@ -14,6 +14,7 @@ import { StaffProfile } from '../../staff-profile/entities/staff-profile.entity.
 import { Complaint } from '../../complaints/entities/complaint.entity.js';
 import { Notification } from '../../notifications/entities/notification.entity.js';
 import { UserRoles } from '../../common/enums/user-roles.enum.js';
+import { RefreshToken } from '../../auth/entities/refresh-token.entity.js';
 
 @Entity('users')
 export class User {
@@ -63,4 +64,10 @@ export class User {
     (notification: Notification) => notification.user,
   )
   notifications: Relation<Notification[]>;
+
+  @OneToMany(
+    () => RefreshToken,
+    (refreshToken: RefreshToken) => refreshToken.user,
+  )
+  refreshTokens: Relation<RefreshToken[]>;
 }

@@ -5,6 +5,9 @@ import {
   Body,
   HttpCode,
   HttpStatus,
+  Headers,
+  Param,
+  Delete,
 } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -13,6 +16,7 @@ import { LoginDto } from './dto/login.dto.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 import { Public } from '../common/decorators/public.decorator.js';
+import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -34,8 +38,8 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
   @ApiResponse({ status: 403, description: 'Account deactivated' })
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  login(@Body() dto: LoginDto, @Headers('user-agent') userAgent?: string) {
+    return this.authService.login(dto, userAgent ?? null);
   }
 
   @Get('profile')
@@ -44,5 +48,55 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   profile(@CurrentUser() user: IAuthUser) {
     return this.authService.profile(user.userId);
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  refresh(
+    @Body() dto: RefreshTokenDto,
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    return this.authService.refresh(dto, userAgent ?? null);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Log out from the current session' })
+  @ApiResponse({ status: 200, description: 'Logout successful' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  logout(@Body() dto: RefreshTokenDto, @CurrentUser() user: IAuthUser) {
+    return this.authService.logout(dto, user.userId);
+  }
+
+  @Post('logout-all')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Log out from all devices' })
+  @ApiResponse({ status: 200, description: 'Logged out from all devices' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  logoutAll(@CurrentUser() user: IAuthUser) {
+    return this.authService.logoutAll(user.userId);
+  }
+
+  @Get('sessions')
+  @ApiOperation({ summary: 'Retrieve all active login sessions' })
+  @ApiResponse({
+    status: 200,
+    description: 'Active sessions retrieved successfully',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  getActiveSessions(@CurrentUser() user: IAuthUser) {
+    return this.authService.getActiveSessions(user.userId);
+  }
+
+  @Delete('sessions/:sessionId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Revoke a specific login session' })
+  @ApiResponse({ status: 200, description: 'Session revoked successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  revokeSession(
+    @Param('sessionId') sessionId: string,
+    @CurrentUser() user: IAuthUser,
+  ) {
+    return this.authService.revokeSession(user.userId, sessionId);
   }
 }

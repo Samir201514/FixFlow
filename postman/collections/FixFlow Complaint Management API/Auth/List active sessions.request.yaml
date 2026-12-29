@@ -1,0 +1,17 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/auth/sessions'
+order: 2800
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      let body = {};
+      try { body = pm.response.json(); } catch (e) { /* non-JSON response */ }
+      const sessions = body.data || [];
+      if (sessions.length) {
+        pm.collectionVariables.set('sessionId', sessions[0].sessionId);
+        if (pm.environment.name) {
+          pm.environment.set('sessionId', sessions[0].sessionId);
+        }
+      }

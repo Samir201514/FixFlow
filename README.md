@@ -175,8 +175,9 @@ DB_PASSWORD=your_database_password
 DB_DATABASE=fixflow_db
 
 # JWT Authentication
-JWT_SECRET=replace_with_a_secure_random_secret
-JWT_EXPIRES_IN=1d
+JWT_SECRET_KEY=replace_with_a_secure_random_secret
+JWT_EXPIRES_IN=15m
+REFRESH_TOKEN_TTL_DAYS=7
 ```
 
 **Important:**

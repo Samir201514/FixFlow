@@ -42,8 +42,15 @@ The examples show the response structure; actual payloads depend on the endpoint
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
 | POST | `/auth/register` | Public | Register a USER account |
-| POST | `/auth/login` | Public | Authenticate and receive access token |
+| POST | `/auth/login` | Public | Authenticate and receive access and refresh tokens |
 | GET | `/auth/profile` | JWT | Retrieve authenticated user's profile |
+| POST | `/auth/refresh` | JWT | Rotate the refresh token and receive a new access token |
+| POST | `/auth/logout` | JWT | Revoke the refresh-token session supplied in the request body |
+| POST | `/auth/logout-all` | JWT | Revoke all refresh-token sessions for the authenticated user |
+| GET | `/auth/sessions` | JWT | List active login sessions |
+| DELETE | `/auth/sessions/:sessionId` | JWT | Revoke one active login session |
+
+The refresh, logout, and session routes require the normal JWT access token even though refresh/logout use refresh-token data in the body where applicable. `RefreshTokenDto` requires a non-empty `refreshToken` string.
 
 ## 4. Users
 

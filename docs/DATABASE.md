@@ -21,7 +21,8 @@ The following entities are present in the source snapshot.
 
 | Entity / table | Main purpose | Key relationships visible in entity |
 |---|---|---|
-| User | Accounts and roles | One-to-one StaffProfile; one-to-many Complaints and Notifications |
+| User | Accounts and roles | One-to-one StaffProfile; one-to-many Complaints, Notifications, and RefreshTokens |
+| RefreshToken (`refresh_tokens`) | Rotating refresh-token sessions | Many belong to one User; stores session ID, token hash, expiry, use/revoke timestamps, and optional user agent |
 | Department (`departments`) | Organizational department | Optional department head User; many StaffProfiles and Categories |
 | StaffProfile | Staff employment/profile record | One User; belongs to one Department; many ComplaintAssignments |
 | Category | Complaint classification and default priority | Belongs to Department; many Complaints |

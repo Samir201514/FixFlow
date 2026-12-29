@@ -1,0 +1,38 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/auth/refresh'
+order: 2500
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "refreshToken": "{{refreshToken}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      let body = {};
+      try { body = pm.response.json(); } catch (e) { /* non-JSON response */ }
+      const data = body.data || body;
+      const token = data.accessToken || body.accessToken;
+      const refreshToken = data.refreshToken || body.refreshToken;
+      if (token) {
+        pm.collectionVariables.set('accessToken', token);
+        if (pm.environment.name) {
+          pm.environment.set('accessToken', token);
+        }
+      }
+      if (refreshToken) {
+        pm.collectionVariables.set('refreshToken', refreshToken);
+        if (pm.environment.name) {
+          pm.environment.set('refreshToken', refreshToken);
+        }
+      }
+      pm.test('Refresh succeeded and tokens saved', function () {
+        pm.response.to.have.status(200);
+        pm.expect(token, 'access token in response').to.be.a('string').and.not.empty;
+        pm.expect(refreshToken, 'refresh token in response').to.be.a('string').and.not.empty;
+      });

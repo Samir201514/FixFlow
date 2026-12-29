@@ -109,6 +109,8 @@ The actual `message`, `data`, and `meta` values depend on the service return val
 
 Configuration is loaded from `.env` by `ConfigModule`. `.env.example` and `src/config/env.validation.ts` define the expected variables. The JWT secret variable is `JWT_SECRET_KEY` (not `JWT_SECRET`).
 
+Authentication configuration includes `JWT_EXPIRES_IN` (default `15m`) and `REFRESH_TOKEN_TTL_DAYS` (default `7`). Refresh tokens are stored as SHA-256 hashes and use session-based rotation and revocation.
+
 The current TypeORM configuration uses `autoLoadEntities: true` and `synchronize: true`. Automatic synchronization can alter schema based on entity metadata and should not be relied on for production schema management. Use a reviewed migration approach before production deployment.
 
 ## 8. Testing

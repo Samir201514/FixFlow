@@ -14,8 +14,9 @@ export const envValidationSchema = Joi.object({
   DB_DATABASE: Joi.string().required(),
 
   JWT_SECRET_KEY: Joi.string().min(8).required(),
-  JWT_EXPIRES_IN: Joi.string().default('1h'),
+  JWT_EXPIRES_IN: Joi.string().default('15m'),
   BCRYPT_ROUNDS: Joi.number().min(10).default(10),
+  REFRESH_TOKEN_TTL_DAYS: Joi.number().integer().positive().default(7),
 
   UPLOAD_DIR: Joi.string().default('./uploads'),
   MAX_FILE_SIZE: Joi.number().default(5000),
