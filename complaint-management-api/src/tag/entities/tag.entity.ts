@@ -2,13 +2,12 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  OneToMany,
+  ManyToMany,
   PrimaryGeneratedColumn,
-} from "typeorm";
-import { ComplaintTag } from "../../complaint-tags/entities/complaint-tag.entity.js";
-//import { ComplaintTag } from "../../complaints/entities/complaint.entity.js"; // P1's junction entity
+} from 'typeorm';
+import type { Complaint } from '../../complaints/entities/complaint.entity.js';
 
-@Entity("tags")
+@Entity('tags')
 export class Tag {
   @PrimaryGeneratedColumn()
   tagId: number;
@@ -16,12 +15,12 @@ export class Tag {
   @Column({ length: 50, unique: true })
   name: string;
 
-  @Column({ type: "text", nullable: true })
+  @Column({ type: 'text', nullable: true })
   description: string | null;
 
-  @CreateDateColumn({ type: "timestamptz" })
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
-  @OneToMany(() => ComplaintTag, (ct) => ct.tagId)
-  complaintTags: ComplaintTag[];
+  @ManyToMany('Complaint', (complaint: Complaint) => complaint.tags)
+  complaints: Complaint[];
 }

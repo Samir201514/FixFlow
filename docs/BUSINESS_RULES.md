@@ -75,6 +75,7 @@ The route access metadata is summarized in `docs/API_DOCUMENTATION.md`. Key rule
 - Category creation, update, and deletion: ADMIN.
 - Staff profile creation and update: ADMIN.
 - Feedback submission: USER; feedback listing: ADMIN.
+- Complaint tags: complaint creation accepts up to five unique IDs from the Tag catalogue and saves their associations in the same transaction. The complaint update DTO excludes `tagIds`; separate post-creation tag assignment/removal routes are not provided.
 
 Some endpoints rely on service-level authorization/ownership checks or have no role metadata. Always inspect both controller guards and service logic.
 

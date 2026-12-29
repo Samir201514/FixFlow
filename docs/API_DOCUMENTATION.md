@@ -85,6 +85,8 @@ All routes use JWT and RolesGuard at controller level unless noted as a public r
 
 The service layer may apply additional ownership and business checks.
 
+Complaint creation accepts an optional `tagIds` array containing up to five unique IDs from the Tag catalogue. The selected tags are saved in the complaint transaction. Both complaint list endpoints continue to accept `tagId` as a catalogue-tag filter. Complaint detail responses preserve the `tags: [{ tagId, name }]` shape, where `tagId` is the catalogue Tag ID. Tags cannot be changed through complaint update.
+
 ## 6. Assignments
 
 All routes use JWT and RolesGuard at controller level.
@@ -129,11 +131,10 @@ All routes use JWT and RolesGuard at controller level.
 | GET | `/tags/:id` | No role metadata | Get tag |
 | PATCH | `/tags/:id` | ADMIN metadata only | Update tag |
 | DELETE | `/tags/:id` | ADMIN metadata only | Delete tag |
-| POST | `/complaints/:id/tags` | ADMIN, STAFF | Add tag to complaint |
-| GET | `/complaints/:id/tags` | Authenticated | List complaint tags |
-| DELETE | `/complaints/tags/:tagId` | ADMIN, STAFF | Remove complaint tag |
 
 **Important:** `TagsController` does not apply `JwtAuthGuard` or `RolesGuard` in the supplied source. Its `@Roles()` annotations therefore do not, by themselves, enforce authorization. Treat this as a security issue to resolve before relying on those routes.
+
+Tag assignment is part of complaint creation; there are no separate complaint-tag assignment, listing, or removal routes.
 
 ## 9. Attachments, notifications, and feedback
 

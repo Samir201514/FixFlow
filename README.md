@@ -87,10 +87,10 @@ FixFlow/
 │   │   ├── assignments/
 │   │   ├── complaint-history/
 │   │   ├── complaint-attachments/
-│   │   ├── complaint-tags/
 │   │   ├── notifications/
 │   │   ├── feedback/
 │   │   ├── tags/
+│   │   ├── database/
 │   │   ├── common/
 │   │   ├── config/
 │   │   ├── app.module.ts
@@ -199,6 +199,19 @@ MAX_FILE_SIZE=5242880
 - `UPLOAD_DIR` is created automatically and is ignored by Git. Uploaded complaint images are stored there and served only through authenticated API routes.
 - `MAX_FILE_SIZE` may be lowered for an environment but cannot exceed 5 MiB.
 
+### Database migrations
+
+TypeORM schema synchronization is disabled. For an existing database created with the legacy complaint-tag schema, inspect the pending migration and apply it manually before starting this version:
+
+```powershell
+npm run migration:show
+npm run migration:run
+```
+
+The migration is not run automatically. It retains `complaint_tags_legacy_backup` for verification. Keep that recovery table for as long as rollback may be required; removing it makes `npm run migration:revert` unavailable. `npm run migration:revert` is a manual, reviewed rollback that restores the legacy table shape and current associations.
+
+The repository does not yet include a baseline migration for an empty database. A new empty database therefore needs its base schema provisioned separately before the complaint-tag upgrade migration can run.
+
 ### Testing complaint image uploads with Postman
 
 Use the existing [Complaint Attachment requests](./postman/collections/FixFlow%20Complaint%20Management%20API/Complaint%20Attachment/) in the FixFlow Postman collection. Configure its `baseUrl`, `accessToken`, `complaintId`, and `imagePath` variables. For **Upload image**, set the `file` form-data field to type **File** and select a local `.jpg`, `.jpeg`, `.png`, or `.webp` image (maximum 5 MiB). Do not set the multipart `Content-Type` header manually. Then run **List attachments**, **Get attachment**, **Get attachment image**, and **Delete attachment**. **Upload without file** demonstrates the expected 400 response.
@@ -269,12 +282,11 @@ The application is organized into the following functional modules:
 | Departments           | Department management                         |
 | Staff Profiles        | Staff profile management                      |
 | Categories            | Complaint category management                 |
-| Complaints            | Complaint creation, retrieval, and management |
+| Complaints            | Complaint creation, retrieval, management, and catalog-tag association |
 | Assignments           | Complaint assignment and staff workflow       |
 | Complaint History     | Complaint status history                      |
 | Complaint Attachments | JWT-protected metadata CRUD and local JPEG, PNG, and WebP uploads |
-| Complaint Tags        | Tag association with complaints               |
-| Tags                  | Tag management                                |
+| Tags                  | Tag catalogue CRUD                            |
 | Notifications         | User notifications                            |
 | Feedback              | Complaint feedback                            |
 

@@ -5,7 +5,9 @@ import {
   Entity,
   Index,
   JoinColumn,
+  JoinTable,
   ManyToOne,
+  ManyToMany,
   OneToMany,
   OneToOne,
   PrimaryGeneratedColumn,
@@ -15,12 +17,13 @@ import { Priority } from '../enums/priority.enum.js';
 import { ComplaintStatus } from '../enums/complaint-status.enum.js';
 import type { User } from '../../users/entities/user.entity.js';
 import type { Category } from '../../categories/entities/category.entity.js';
-import type { ComplaintTag } from '../../complaint-tags/entities/complaint-tag.entity.js';
+import type { Tag } from '../../tag/entities/tag.entity.js';
 import type { ComplaintAssignment } from '../../complaint-assignments/entities/complaint-assignment.entity.js';
 import type { ComplaintHistory } from '../../complaint-history/entities/complaint-history.entity.js';
 import type { ComplaintAttachment } from '../../complaint-attachment/entities/complaint-attachment.entity.js';
 import type { Notification } from '../../notifications/entities/notification.entity.js';
 import type { Feedback } from '../../feedback/entities/feedback.entity.js';
+
 @Entity('complaints')
 @Index(['reporterId', 'status'])
 @Index(['status', 'priority'])
@@ -64,8 +67,13 @@ export class Complaint {
   })
   @JoinColumn({ name: 'category_id' })
   category: Category;
-  @OneToMany('ComplaintTag', (ct: ComplaintTag) => ct.complaint)
-  complaintTags: ComplaintTag[];
+  @ManyToMany('Tag', (tag: Tag) => tag.complaints)
+  @JoinTable({
+    name: 'complaint_tags',
+    joinColumn: { name: 'complaintId', referencedColumnName: 'complaintId' },
+    inverseJoinColumn: { name: 'tagId', referencedColumnName: 'tagId' },
+  })
+  tags: Tag[];
   @OneToMany('ComplaintAssignment', (a: ComplaintAssignment) => a.complaint)
   assignments: ComplaintAssignment[];
   @OneToMany('ComplaintHistory', (h: ComplaintHistory) => h.complaint)

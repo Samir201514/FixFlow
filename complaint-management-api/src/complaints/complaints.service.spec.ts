@@ -10,6 +10,7 @@ import { ComplaintStatus } from './enums/complaint-status.enum.js';
 import { Priority } from './enums/priority.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
 import { AssignmentStatus } from '../complaint-assignments/enums/assignment-status.enum.js';
+import { Tag } from '../tag/entities/tag.entity.js';
 
 describe('ComplaintsService', () => {
     let service: ComplaintsService;
@@ -17,7 +18,6 @@ describe('ComplaintsService', () => {
     let categoryRepo: any;
     let assignmentRepo: any;
     let dataSource: any;
-    let tagsService: any;
     let historyService: any;
     let notificationsService: any;
     let qr: any;
@@ -36,6 +36,7 @@ describe('ComplaintsService', () => {
             release: vi.fn(),
             manager: {
                 findOne: vi.fn(),
+                findBy: vi.fn().mockResolvedValue([]),
                 create: vi.fn((_entity, data) => ({
                     complaintId: 7,
                     createdAt: new Date('2026-12-07T00:00:00.000Z'),
@@ -68,10 +69,6 @@ describe('ComplaintsService', () => {
             createQueryRunner: vi.fn().mockReturnValue(qr),
         };
 
-        tagsService = {
-            addTags: vi.fn().mockResolvedValue([]),
-        };
-
         historyService = {
             record: vi.fn().mockResolvedValue({}),
             findByComplaint: vi.fn().mockResolvedValue([]),
@@ -86,7 +83,6 @@ describe('ComplaintsService', () => {
             categoryRepo,
             assignmentRepo,
             dataSource,
-            tagsService,
             historyService,
             notificationsService,
         );
@@ -99,6 +95,11 @@ describe('ComplaintsService', () => {
                 isActive: true,
                 defaultPriority: Priority.MEDIUM,
             });
+            const tags = [
+                { tagId: 1, name: 'Network' },
+                { tagId: 2, name: 'Hardware' },
+            ];
+            qr.manager.findBy.mockResolvedValue(tags);
 
             const res = await service.create(10, {
                 title: 'Projector broken',
@@ -110,9 +111,40 @@ describe('ComplaintsService', () => {
 
             expect(res.data.trackingCode).toBe('FF-2026-00007');
             expect(res.data.status).toBe(ComplaintStatus.SUBMITTED);
+            expect(res.data).not.toHaveProperty('tags');
             expect(historyService.record).toHaveBeenCalledOnce();
-            expect(tagsService.addTags).toHaveBeenCalledWith(qr.manager, 7, [1, 2], 10);
+            expect(qr.manager.findBy).toHaveBeenCalledWith(
+                Tag,
+                expect.objectContaining({ tagId: expect.any(Object) }),
+            );
+            expect(qr.manager.save).toHaveBeenNthCalledWith(
+                1,
+                expect.objectContaining({ tags }),
+            );
             expect(qr.commitTransaction).toHaveBeenCalledOnce();
+            expect(qr.release).toHaveBeenCalledOnce();
+        });
+
+        it('should reject unknown tag IDs and roll back the complaint transaction', async () => {
+            categoryRepo.findOne.mockResolvedValue({
+                categoryId: 1,
+                isActive: true,
+                defaultPriority: Priority.MEDIUM,
+            });
+            qr.manager.findBy.mockResolvedValue([{ tagId: 1, name: 'Network' }]);
+
+            await expect(
+                service.create(10, {
+                    title: 'Projector broken',
+                    description: 'No display output',
+                    categoryId: 1,
+                    location: 'Room 305',
+                    tagIds: [1, 2],
+                }),
+            ).rejects.toThrow(BadRequestException);
+
+            expect(qr.rollbackTransaction).toHaveBeenCalledOnce();
+            expect(qr.commitTransaction).not.toHaveBeenCalled();
             expect(qr.release).toHaveBeenCalledOnce();
         });
 
@@ -331,6 +363,28 @@ describe('ComplaintsService', () => {
     });
 
     describe('findAll date validation', () => {
+        it('should filter by the catalog Tag ID through the direct relation', async () => {
+            const qb = {
+                innerJoin: vi.fn().mockReturnThis(),
+                addSelect: vi.fn().mockReturnThis(),
+                andWhere: vi.fn().mockReturnThis(),
+                orderBy: vi.fn().mockReturnThis(),
+                addOrderBy: vi.fn().mockReturnThis(),
+                skip: vi.fn().mockReturnThis(),
+                take: vi.fn().mockReturnThis(),
+                getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
+            };
+            complaintRepo.createQueryBuilder.mockReturnValue(qb);
+
+            await service.findAll({ page: 1, limit: 10, tagId: 7 });
+
+            expect(qb.innerJoin).toHaveBeenCalledWith('c.tags', 'filterTag');
+            expect(qb.andWhere).toHaveBeenCalledWith(
+                'filterTag.tagId = :tagId',
+                { tagId: 7 },
+            );
+        });
+
         it('should throw BadRequestException if from date is after to date', async () => {
             const qb = {
                 innerJoin: vi.fn().mockReturnThis(),
@@ -347,6 +401,35 @@ describe('ComplaintsService', () => {
                     to: '2026-12-01',
                 }),
             ).rejects.toThrow(BadRequestException);
+        });
+    });
+
+    describe('findOne tags', () => {
+        it('should preserve the complaint detail tags shape using catalog Tag IDs', async () => {
+            const detailComplaint = {
+                complaintId: 5,
+                reporterId: 10,
+                tags: [{ tagId: 7, name: 'Network' }],
+                assignments: [],
+            };
+            const qb = {
+                innerJoin: vi.fn().mockReturnThis(),
+                addSelect: vi.fn().mockReturnThis(),
+                leftJoinAndSelect: vi.fn().mockReturnThis(),
+                leftJoin: vi.fn().mockReturnThis(),
+                where: vi.fn().mockReturnThis(),
+                getOne: vi.fn().mockResolvedValue(detailComplaint),
+            };
+            complaintRepo.findOne.mockResolvedValue({
+                complaintId: 5,
+                reporterId: 10,
+            });
+            complaintRepo.createQueryBuilder.mockReturnValue(qb);
+
+            const result = await service.findOne(5, regularUser);
+
+            expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('c.tags', 'tag');
+            expect(result.data.tags).toEqual([{ tagId: 7, name: 'Network' }]);
         });
     });
 });
