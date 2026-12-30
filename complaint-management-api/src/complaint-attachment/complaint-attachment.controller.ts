@@ -6,7 +6,6 @@ import {
   Patch,
   Param,
   Delete,
-  UseGuards,
   ParseIntPipe,
   UploadedFile,
   UseInterceptors,
@@ -20,13 +19,11 @@ import { pipeline } from 'node:stream/promises';
 import { ComplaintAttachmentService } from './complaint-attachment.service.js';
 import { CreateComplaintAttachmentDto } from './dto/create-complaint-attachment.dto.js';
 import { UpdateComplaintAttachmentDto } from './dto/update-complaint-attachment.dto.js';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 
 @ApiTags('Complaint Attachments')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('complaint-attachment')
 export class ComplaintAttachmentController {
   constructor(

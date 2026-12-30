@@ -80,13 +80,11 @@ The middleware sequence registered in `AppModule` is `RequestIdMiddleware` follo
 | Staff profiles | Staff-to-department profile records |
 | Notifications | User notification listing and read state |
 | Feedback | Complaint feedback |
-| Audit | Present as a module/controller scaffold; persistent audit behavior is not implemented in this snapshot |
+| Audit | Present as a module/controller scaffold under `src/audit/`, unregistered from `AppModule` so unfinished endpoints are not exposed; persistent audit behavior is not implemented |
 
 ## 5. Authentication and authorization
 
-The project defines `USER`, `STAFF`, and `ADMIN` roles. JWT authentication is implemented through the auth module and `JwtAuthGuard`. Role checks use `Roles` metadata and `RolesGuard`.
-
-Authorization must be verified per endpoint. A controller that declares `@Roles()` without applying `RolesGuard` does not enforce the metadata. The current TagsController is one such case in the supplied archive.
+The project defines `USER`, `STAFF`, and `ADMIN` roles (`UserRoles`). JWT authentication (`JwtAuthGuard`) and role authorization (`RolesGuard`) are registered globally via `APP_GUARD` in `AuthModule`. Routes marked with `@Public()` bypass both guards; protected routes enforce `@Roles()` metadata globally.
 
 ## 6. Response handling
 
@@ -103,7 +101,7 @@ Successful controller results pass through `ResponseInterceptor`, which produces
 
 The actual `message`, `data`, and `meta` values depend on the service return value.
 
-`HttpExceptionFilter` formats errors with `success: false`, `statusCode`, `error`, `message`, `path`, and `timestamp`.
+`HttpExceptionFilter` formats errors with `success: false`, `statusCode`, `error`, `message`, `method`, `path`, `requestId`, and `timestamp`.
 
 ## 7. Configuration
 

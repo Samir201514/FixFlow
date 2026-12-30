@@ -143,6 +143,10 @@ export class UsersService {
     };
   }
 
+  async findAuthUserById(userId: number): Promise<User | null> {
+    return this.userRepo.findOneBy({ userId });
+  }
+
   async findById(id: number): Promise<{ message: string; data: User }> {
     const user = await this.userRepo.findOneBy({ userId: id });
 

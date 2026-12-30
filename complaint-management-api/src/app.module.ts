@@ -5,7 +5,6 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { ComplaintAttachmentModule } from './complaint-attachment/complaint-attachment.module.js';
-import { AuditModule } from './audit/audit.module.js';
 import { ComplaintHistoryModule } from './complaint-history/complaint-history.module.js';
 import { ComplaintsModule } from './complaints/complaints.module.js';
 import { ComplaintAssignmentModule } from './complaint-assignments/complaint-assignments.module.js';
@@ -31,7 +30,6 @@ import { DirectComplaintTagManyToMany1798588800000 } from './database/migrations
     AuthModule,
     UsersModule,
     ComplaintAttachmentModule,
-    AuditModule,
     DepartmentsModule,
     StaffProfilesModule,
     TagsModule,

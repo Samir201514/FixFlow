@@ -50,8 +50,12 @@ export class AuthController {
     return this.authService.profile(user.userId);
   }
 
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Rotate refresh token and issue a new access token' })
+  @ApiResponse({ status: 200, description: 'Token refreshed successfully' })
+  @ApiResponse({ status: 401, description: 'Invalid or expired refresh token' })
   refresh(
     @Body() dto: RefreshTokenDto,
     @Headers('user-agent') userAgent?: string,

@@ -6,6 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import type { IApiErrorResponse } from '../interfaces/api-response.interface.js';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -61,14 +62,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
       );
     }
 
-    res.status(statusCode).json({
+    const requestId =
+      typeof res.locals.requestId === 'string' ? res.locals.requestId : null;
+
+    const body: IApiErrorResponse = {
       success: false,
       statusCode,
       error,
       message,
       method: req.method,
       path: req.originalUrl,
+      requestId,
       timestamp: new Date().toISOString(),
-    });
+    };
+
+    res.status(statusCode).json(body);
   }
 }
