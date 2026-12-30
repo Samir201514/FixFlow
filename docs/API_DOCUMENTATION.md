@@ -5,6 +5,7 @@
 - Base URL: `http://localhost:3000` when running locally with the example port.
 - Swagger UI: `http://localhost:3000/api/docs`.
 - Authentication: JWT bearer token for protected routes. Swagger is configured with bearer authentication.
+- HTTP security headers: Helmet middleware is enabled at application bootstrap.
 - Request validation: global `ValidationPipe` transforms DTOs, strips unknown properties, and rejects non-whitelisted properties.
 
 This is a controller-route inventory derived from the supplied source snapshot. It is not a substitute for the live Swagger schema or DTO definitions.
@@ -53,15 +54,20 @@ The examples show the response structure; actual payloads depend on the endpoint
 | DELETE | `/auth/sessions/:sessionId` | JWT | Revoke one active login session |
 | POST | `/auth/change-password` | JWT | Change the authenticated user's password and revoke all refresh-token sessions |
 | POST | `/auth/forgot-password` | Public | Request a password-reset OTP by email |
-| POST | `/auth/reset-password` | Public | Reset the password using a valid email and OTP |
+| POST | `/auth/verify-reset-otp` | Public | Verify a password-reset OTP and issue a short-lived reset token |
+| POST | `/auth/reset-password` | Public | Reset the password using a verified reset token |
 
 `/auth/refresh` is `@Public()` and validates, rotates, and checks reuse/revocation of the refresh token in the request body. The logout and session routes require the normal JWT access token. `RefreshTokenDto` requires a non-empty `refreshToken` string.
 
-`POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. A client must authenticate again after changing the password.
+`POST /auth/login` is limited to five requests per IP address per 60 seconds. Separately, five incorrect password attempts within a 15-minute window lock the account for 15 minutes. Login rate-limit responses use `429 Too Many Requests`; incorrect credentials and an active lockout return `401 Unauthorized`.
+
+`POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. Already-issued access tokens are not revoked and remain valid until expiration; the user must sign in again to create a new refresh-token session.
 
 `POST /auth/forgot-password` requires an `email` string. It returns the same generic response whether the account exists or is active, and sends a five-digit OTP by email only when a reset can be created. OTPs expire after five minutes and may be resent after a 120-second cooldown. Email delivery failures invalidate the reset request and return `503 Service Unavailable`.
 
-`POST /auth/reset-password` requires `email`, a five-digit `otp`, `newPassword`, and matching `confirmNewPassword`. The new password must contain at least 8 characters and include uppercase, lowercase, numeric, and special characters. The OTP is limited to five failed attempts, and a successful reset changes the password and revokes all refresh-token sessions. The endpoint returns `400 Bad Request` for invalid, expired, or exhausted OTP requests and for a password that matches the current password.
+`POST /auth/verify-reset-otp` requires `email` and the five-digit `otp`. A valid OTP is consumed and returns a `resetToken` plus `expiresIn: 300`; invalid, expired, or exhausted OTP requests return `400 Bad Request`. OTPs permit five failed verification attempts.
+
+`POST /auth/reset-password` requires the 64-character `resetToken` from OTP verification, `newPassword`, and matching `confirmNewPassword`. The reset token expires after five minutes and can be used once. The new password must contain at least 8 characters and include uppercase, lowercase, numeric, and special characters. A successful reset changes the password and revokes all refresh-token sessions. The endpoint returns `400 Bad Request` for invalid, expired, or reused tokens, mismatched confirmation, or a password that matches the current password.
 
 ## 4. Users
 

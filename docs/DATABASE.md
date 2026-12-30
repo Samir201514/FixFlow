@@ -24,6 +24,7 @@ The following entities are present in the source snapshot.
 | User | Accounts and roles | One-to-one StaffProfile; one-to-many Complaints, Notifications, and RefreshTokens |
 | RefreshToken (`refresh_tokens`) | Rotating refresh-token sessions | Many belong to one User; stores session ID, token hash, expiry, use/revoke timestamps, and optional user agent |
 | PasswordResetOtp (`password_reset_otps`) | Password-reset OTP state | One-to-one with User; stores an OTP hash, expiry, resend cooldown, failed attempts, and used timestamp |
+| PasswordResetToken (`password_reset_tokens`) | One-time password-reset authorization after OTP verification | One-to-one with User; stores a token hash, expiry, and used timestamp |
 | Department (`departments`) | Organizational department | Optional department head User; many StaffProfiles and Categories |
 | StaffProfile | Staff employment/profile record | One User; belongs to one Department; many ComplaintAssignments |
 | Category | Complaint classification and default priority | Belongs to Department; many Complaints |
@@ -49,6 +50,7 @@ Indexes cover `complaintId` and `uploaderId` so complaint and uploader filtered 
 Department
   |-- StaffProfile -- User
   |       |             +-- PasswordResetOtp
+  |       |             +-- PasswordResetToken
   |       |
   |       +-- ComplaintAssignment -- Complaint -- User (reporter)
   |                                  |   |

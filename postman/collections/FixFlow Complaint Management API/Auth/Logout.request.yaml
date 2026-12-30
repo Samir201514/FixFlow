@@ -10,3 +10,13 @@ body:
     {
       "refreshToken": "{{refreshToken}}"
     }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      if (pm.response.code === 200) {
+        pm.collectionVariables.set('refreshToken', '');
+        if (pm.environment.name) {
+          pm.environment.set('refreshToken', '');
+        }
+      }

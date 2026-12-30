@@ -1,0 +1,35 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/auth/verify-reset-otp'
+order: 2875
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{resetEmail}}",
+      "otp": "{{resetOtp}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      let body = {};
+      try { body = pm.response.json(); } catch (e) { /* non-JSON response */ }
+      const data = body.data || {};
+      pm.test('Reset OTP verified and reset token saved', function () {
+        pm.response.to.have.status(200);
+        pm.expect(data.resetToken, 'password reset token').to.be.a('string').and.not.empty;
+        pm.expect(data.expiresIn).to.eql(300);
+      });
+      if (pm.response.code === 200 && data.resetToken) {
+        pm.collectionVariables.set('resetToken', data.resetToken);
+        pm.collectionVariables.set('resetOtp', '');
+        if (pm.environment.name) {
+          pm.environment.set('resetToken', data.resetToken);
+          pm.environment.set('resetOtp', '');
+        }
+      }

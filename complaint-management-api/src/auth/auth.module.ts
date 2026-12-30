@@ -23,7 +23,7 @@ import { PasswordResetToken } from './entities/password-reset-token.entity.js';
     ThrottlerModule.forRoot({
       throttlers: [
         {
-          name: 'LoginRateLimiting',
+          name: 'default',
           ttl: 60000,
           limit: 5,
         },
