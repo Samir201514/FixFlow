@@ -30,7 +30,9 @@ Error responses are formatted by the global exception filter:
   "statusCode": 400,
   "error": "BadRequestException",
   "message": "Error description",
+  "method": "POST",
   "path": "/requested/path",
+  "requestId": "uuid-or-null",
   "timestamp": "ISO-8601 timestamp"
 }
 ```
@@ -42,8 +44,24 @@ The examples show the response structure; actual payloads depend on the endpoint
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
 | POST | `/auth/register` | Public | Register a USER account |
-| POST | `/auth/login` | Public | Authenticate and receive access token |
+| POST | `/auth/login` | Public | Authenticate and receive access and refresh tokens |
 | GET | `/auth/profile` | JWT | Retrieve authenticated user's profile |
+| POST | `/auth/refresh` | Public (refresh token) | Rotate the refresh token and receive a new access token |
+| POST | `/auth/logout` | JWT | Revoke the refresh-token session supplied in the request body |
+| POST | `/auth/logout-all` | JWT | Revoke all refresh-token sessions for the authenticated user |
+| GET | `/auth/sessions` | JWT | List active login sessions |
+| DELETE | `/auth/sessions/:sessionId` | JWT | Revoke one active login session |
+| POST | `/auth/change-password` | JWT | Change the authenticated user's password and revoke all refresh-token sessions |
+| POST | `/auth/forgot-password` | Public | Request a password-reset OTP by email |
+| POST | `/auth/reset-password` | Public | Reset the password using a valid email and OTP |
+
+`/auth/refresh` is `@Public()` and validates, rotates, and checks reuse/revocation of the refresh token in the request body. The logout and session routes require the normal JWT access token. `RefreshTokenDto` requires a non-empty `refreshToken` string.
+
+`POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. A client must authenticate again after changing the password.
+
+`POST /auth/forgot-password` requires an `email` string. It returns the same generic response whether the account exists or is active, and sends a five-digit OTP by email only when a reset can be created. OTPs expire after five minutes and may be resent after a 120-second cooldown. Email delivery failures invalidate the reset request and return `503 Service Unavailable`.
+
+`POST /auth/reset-password` requires `email`, a five-digit `otp`, `newPassword`, and matching `confirmNewPassword`. The new password must contain at least 8 characters and include uppercase, lowercase, numeric, and special characters. The OTP is limited to five failed attempts, and a successful reset changes the password and revokes all refresh-token sessions. The endpoint returns `400 Bad Request` for invalid, expired, or exhausted OTP requests and for a password that matches the current password.
 
 ## 4. Users
 
@@ -55,6 +73,7 @@ All routes use JWT and RolesGuard at controller level.
 | GET | `/users/filter` | ADMIN | List/filter users |
 | PATCH | `/users/:id` | No role metadata | Update a user; service receives actor context |
 | DELETE | `/users/:id` | No role metadata | Delete a user; service receives actor context |
+| PATCH | `/users/:id/status` | ADMIN | Activate or deactivate a user account |
 
 The update and delete routes have no `@Roles()` metadata in the controller. Their service-level authorization/ownership checks must be considered when evaluating access.
 
@@ -77,6 +96,8 @@ All routes use JWT and RolesGuard at controller level unless noted as a public r
 | PATCH | `/complaints/:id/reopen` | USER | Reporter reopens resolved complaint |
 
 The service layer may apply additional ownership and business checks.
+
+Complaint creation accepts an optional `tagIds` array containing up to five unique IDs from the Tag catalogue. The selected tags are saved in the complaint transaction. Both complaint list endpoints continue to accept `tagId` as a catalogue-tag filter. Complaint detail responses preserve the `tags: [{ tagId, name }]` shape, where `tagId` is the catalogue Tag ID. Tags cannot be changed through complaint update.
 
 ## 6. Assignments
 
@@ -122,19 +143,22 @@ All routes use JWT and RolesGuard at controller level.
 | GET | `/tags/:id` | No role metadata | Get tag |
 | PATCH | `/tags/:id` | ADMIN metadata only | Update tag |
 | DELETE | `/tags/:id` | ADMIN metadata only | Delete tag |
-| POST | `/complaints/:id/tags` | ADMIN, STAFF | Add tag to complaint |
-| GET | `/complaints/:id/tags` | Authenticated | List complaint tags |
-| DELETE | `/complaints/tags/:tagId` | ADMIN, STAFF | Remove complaint tag |
 
 **Important:** `TagsController` does not apply `JwtAuthGuard` or `RolesGuard` in the supplied source. Its `@Roles()` annotations therefore do not, by themselves, enforce authorization. Treat this as a security issue to resolve before relying on those routes.
+
+Tag assignment is part of complaint creation; there are no separate complaint-tag assignment, listing, or removal routes.
 
 ## 9. Attachments, notifications, and feedback
 
 | Method | Endpoint | Declared role/access | Purpose |
 |---|---|---|---|
-| POST | `/complaint-attachment` | Declared JWT guard; route unavailable | Create attachment metadata |
-| PATCH | `/complaint-attachment/:id` | Declared JWT guard; route unavailable | Update attachment metadata |
-| DELETE | `/complaint-attachment/:id` | Declared JWT guard; route unavailable | Delete attachment metadata |
+| POST | `/complaint-attachment` | JWT; complaint reporter, currently assigned staff, or ADMIN | Create attachment metadata without uploading a binary file |
+| POST | `/complaint-attachment/complaint/:complaintId/upload` | JWT; complaint reporter, currently assigned staff, or ADMIN | Upload a JPEG, PNG, or WebP image using multipart form field `file` |
+| GET | `/complaint-attachment/complaint/:complaintId` | JWT; complaint reporter, currently assigned staff, or ADMIN | List attachments for a complaint |
+| GET | `/complaint-attachment/:id` | JWT; complaint reporter, currently assigned staff, or ADMIN | Get attachment metadata |
+| GET | `/complaint-attachment/:id/image` | JWT; complaint reporter, currently assigned staff, or ADMIN | Stream the uploaded image bytes |
+| PATCH | `/complaint-attachment/:id` | JWT; uploader, complaint reporter, or ADMIN | Update metadata; uploaded-image URL and MIME type, complaint, and uploader are immutable |
+| DELETE | `/complaint-attachment/:id` | JWT; uploader, complaint reporter, or ADMIN | Delete attachment metadata and its stored image |
 | GET | `/notifications` | JWT | List current user's notifications |
 | PATCH | `/notifications/read-all` | JWT | Mark current user's notifications as read |
 | PATCH | `/notifications/:id/read` | JWT | Mark one notification as read |
@@ -142,19 +166,51 @@ All routes use JWT and RolesGuard at controller level.
 | GET | `/complaints/:id/feedback` | JWT | Get feedback for a complaint |
 | GET | `/feedback` | ADMIN | List feedback |
 
-The attachment controller accepts JSON DTOs and does not declare a multipart file interceptor, so binary upload behavior is not established. More importantly, `ComplaintAttachmentModule` does not register the controller in its `controllers` array. The module is imported by `AppModule`, but these three paths are not mapped and currently return `404 Not Found`; the declared JWT guard therefore does not make them usable endpoints.
+Complaint authorization reuses the complaint service rules: reporters and ADMIN users may access a complaint, while STAFF users may access a complaint only with an `ACTIVE` or `ACCEPTED` assignment. Upload accepts only JPEG, PNG, or WebP image content, with a maximum size of 5 MiB. Validation checks the declared MIME type, image dimensions, and format-specific structure (including PNG chunk checksums and image-data markers); it does not fully decode image pixels. Multer rejects oversized requests with `413 Payload Too Large`; unsupported or malformed image types return `415 Unsupported Media Type`; a missing `file` field returns `400 Bad Request`.
+
+Metadata-only attachment `fileUrl` values may be HTTP(S) URLs or relative paths. The API stores these values but never fetches them. For uploaded-image records, `fileName` may be edited, but the generated `fileUrl` and detected `fileType` cannot be changed.
+
+Filesystem cleanup failures are logged and surfaced as `500 Internal Server Error`. If final image cleanup fails after a successful metadata deletion, the attachment row has already been deleted and a staged file may remain on disk; the application does not currently run a background cleanup worker.
+
+The binary response from `GET /complaint-attachment/:id/image` is streamed with the stored image MIME type and is not wrapped in the normal JSON response envelope. File paths are resolved only from the server-generated storage name; clients cannot choose storage paths.
+
+Example upload:
+
+```http
+POST /complaint-attachment/complaint/7/upload
+Authorization: Bearer <access-token>
+
+file: <select a .jpg, .jpeg, .png, or .webp image>
+```
+
+Send this as `multipart/form-data`; clients such as Postman set the required boundary automatically.
+
+Successful upload response (standard response envelope):
+
+```json
+{
+  "success": true,
+  "message": "Request successful",
+  "data": {
+    "attachmentId": 42,
+    "complaintId": 7,
+    "uploaderId": 10,
+    "fileName": "evidence.png",
+    "fileUrl": "/complaint-attachment/42/image",
+    "fileType": "image/png",
+    "storedFileName": "server-generated-uuid",
+    "fileSize": 48213,
+    "uploadedAt": "2026-12-30T00:00:00.000Z"
+  },
+  "meta": null
+}
+```
+
+In Postman, send this request as **Body → form-data** with a `file` field of type **File**. Select a local image and configure a bearer access token; leave `Content-Type` unset so Postman creates the multipart boundary.
 
 ## 10. Audit scaffold
 
-| Method | Endpoint | Declared access | Purpose in controller |
-|---|---|---|---|
-| POST | `/audit` | No guard shown | Create audit entry |
-| GET | `/audit` | No guard shown | List audit entries |
-| GET | `/audit/:id` | No guard shown | Get audit entry |
-| PATCH | `/audit/:id` | No guard shown | Update audit entry |
-| DELETE | `/audit/:id` | No guard shown | Delete audit entry |
-
-These are scaffold routes only in the supplied archive: `Audit` is an empty class and `AuditService` returns placeholder strings. Do not treat them as functioning persistent audit APIs.
+`AuditModule` is present under `src/audit/` as an unimplemented scaffold and is unregistered from `AppModule`, so `/audit` placeholder endpoints are not exposed at runtime until persistent audit logging is implemented.
 
 ## 11. DTO references
 

@@ -9,15 +9,12 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Brackets, Not, Repository } from "typeorm";
 import { StaffProfile } from "./entities/staff-profile.entity.js";
 import { User } from "../users/entities/user.entity.js";
-//import { Department } from "../departments/entities/department.entity.js";
-//import { UserRole } from "../users/enums/user-role.enum.js";
-//import { paginate } from "../common/utils/paginate.js";
 import { CreateStaffProfileDto } from "./dto/create-staff-profile.dto.js";
 import { UpdateStaffProfileDto } from "./dto/update-staff-profile.dto.js";
 import { StaffQueryDto } from "./dto/staff-query.dto.js";
 import { Department } from "../department/entities/department.entity.js";
 import { UserRoles } from "../common/enums/user-roles.enum.js";
-import { paginate } from "../common/helpers/paginate.helper.js";
+import { paginate } from "../common/pagination/pagination.util.js";
 
 @Injectable()
 export class StaffProfilesService {
@@ -124,7 +121,8 @@ export class StaffProfilesService {
 
     return {
       message: "Staff profiles retrieved successfully",
-      ...paginate(items, total, page, limit),
+      data: items,
+      ...paginate(page, limit, total),
     };
   }
 

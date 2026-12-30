@@ -26,6 +26,7 @@ async function bootstrap() {
     .setDescription('A Smart Complaint & Issue Resolution Management REST API')
     .setVersion('1.0')
     .addBearerAuth()
+    .addSecurityRequirements('bearer')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

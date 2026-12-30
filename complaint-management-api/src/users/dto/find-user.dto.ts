@@ -1,29 +1,15 @@
 import {
   IsBoolean,
   IsEnum,
-  IsInt,
   IsOptional,
   IsString,
-  Max,
-  Min,
+  MaxLength,
 } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { UserRoles } from '../../common/enums/user-roles.enum.js';
+import { PaginationQueryDto } from '../../common/pagination/pagination-query.dto.js';
 
-export class FindUserDto {
-  @IsInt()
-  @Type(() => Number)
-  @Min(1)
-  @IsOptional()
-  page: number = 1;
-
-  @IsInt()
-  @Type(() => Number)
-  @Min(1)
-  @Max(100)
-  @IsOptional()
-  limit: number = 10;
-
+export class FindUserDto extends PaginationQueryDto {
   @IsEnum(UserRoles)
   @IsOptional()
   role?: UserRoles;
@@ -39,5 +25,7 @@ export class FindUserDto {
 
   @IsString()
   @IsOptional()
+  @MaxLength(100)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   search?: string;
 }

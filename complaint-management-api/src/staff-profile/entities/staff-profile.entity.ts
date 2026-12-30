@@ -45,5 +45,5 @@ export class StaffProfile {
   department: Relation<Department>;
 
   @OneToMany(() => ComplaintAssignment, (a) => a.staffProfile)
-  assignments: Relation<ComplaintAssignment>[];
+  assignments: Relation<ComplaintAssignment[]>;
 }

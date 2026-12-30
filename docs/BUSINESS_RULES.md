@@ -74,7 +74,9 @@ The route access metadata is summarized in `docs/API_DOCUMENTATION.md`. Key rule
 - Department management: ADMIN at controller level.
 - Category creation, update, and deletion: ADMIN.
 - Staff profile creation and update: ADMIN.
+- User account activation/deactivation: ADMIN.
 - Feedback submission: USER; feedback listing: ADMIN.
+- Complaint tags: complaint creation accepts up to five unique IDs from the Tag catalogue and saves their associations in the same transaction. The complaint update DTO excludes `tagIds`; separate post-creation tag assignment/removal routes are not provided.
 
 Some endpoints rely on service-level authorization/ownership checks or have no role metadata. Always inspect both controller guards and service logic.
 
@@ -85,8 +87,10 @@ These observations apply to the supplied ZIP snapshot:
 1. `TagsController` declares `@Roles(ADMIN)` on mutation routes but does not apply `JwtAuthGuard` or `RolesGuard`. The role metadata is not enforced by that controller as written.
 2. `AuditController` has no authentication/role guards in the supplied source, and its service/entity are placeholders.
 3. User update/delete endpoints have no `@Roles()` metadata in the controller; service methods receive the actor and must enforce the intended policy.
-4. The attachment controller declares a JWT guard but is not registered in `ComplaintAttachmentModule`, so its routes currently return 404. Even if registered, the controller does not declare a multipart upload handler; confirm storage and ownership behavior before describing uploads as complete.
+4. The attachment API requires JWT authentication. Upload and read operations use the existing complaint access rules: reporter, ADMIN, or STAFF with an `ACTIVE` or `ACCEPTED` assignment. Rejected, reassigned, and completed assignments do not grant current access. Update/delete operations also require the actor to pass the complaint access check first; after that, only the uploader, complaint reporter, or ADMIN may manage the attachment. Assigned staff cannot manage another user's attachment. Metadata-only attachment creation remains available. Uploaded-image records allow display-name changes, but their generated image URL and detected MIME type are immutable. Metadata-only URLs may be HTTP(S) URLs or relative paths and are never fetched by the backend.
 5. The global validation pipe rejects non-whitelisted DTO properties. Preserve this behavior when adding endpoints.
+6. Authenticated users can change their own password through `/auth/change-password`. The current password must match, the new password must satisfy the DTO's complexity and length rules, and it must differ from the current password. A successful password change revokes all refresh-token sessions owned by that user.
+7. Public password recovery is two-step: `/auth/forgot-password` sends a five-digit OTP only for an active account but returns a generic response for unknown or inactive accounts; `/auth/reset-password` validates the OTP and updates the password. OTPs expire after five minutes and permit five failed attempts. A successful reset revokes all refresh-token sessions so the user must authenticate again.
 
 ## 7. Rules for future changes
 

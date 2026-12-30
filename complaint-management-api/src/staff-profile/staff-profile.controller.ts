@@ -8,7 +8,6 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CreateStaffProfileDto } from './dto/create-staff-profile.dto.js';
@@ -20,13 +19,11 @@ import { StaffProfilesService } from './staff-profile.service.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { UserRoles } from '../common/enums/user-roles.enum.js';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
-import { RolesGuard } from '../common/guards/roles.guard.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 
 @ApiTags('Staff Profiles')
 @ApiBearerAuth()
 @AuditEntity(StaffProfile)
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('staff-profiles')
 export class StaffProfilesController {
   constructor(private readonly service: StaffProfilesService) {}
@@ -48,7 +45,10 @@ export class StaffProfilesController {
   @Get(':id')
   @Roles(UserRoles.ADMIN, UserRoles.STAFF)
   @HttpCode(200)
-  findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() actor: any) {
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: IAuthUser,
+  ) {
     return this.service.findOne(id, actor);
   }
 

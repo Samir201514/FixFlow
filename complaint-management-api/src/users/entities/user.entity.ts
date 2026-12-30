@@ -14,6 +14,7 @@ import { StaffProfile } from '../../staff-profile/entities/staff-profile.entity.
 import { Complaint } from '../../complaints/entities/complaint.entity.js';
 import { Notification } from '../../notifications/entities/notification.entity.js';
 import { UserRoles } from '../../common/enums/user-roles.enum.js';
+import { RefreshToken } from '../../auth/entities/refresh-token.entity.js';
 
 @Entity('users')
 export class User {
@@ -30,8 +31,12 @@ export class User {
   @Exclude()
   password: string;
 
-  @Column({ length: 15, nullable: true })
-  phone: string;
+  @Column({
+    type: 'varchar',
+    length: 20,
+    nullable: true,
+  })
+  phone: string | null;
 
   @Column({ type: 'enum', enum: UserRoles, default: UserRoles.USER })
   role: UserRoles;
@@ -46,17 +51,23 @@ export class User {
   updatedAt: Date;
 
   @DeleteDateColumn({ type: 'timestamptz' })
-  deletedAt: Date;
+  deletedAt: Date | null;
 
   @OneToOne(() => StaffProfile, (staffProfile) => staffProfile.user)
   staffProfile: Relation<StaffProfile>;
 
   @OneToMany(() => Complaint, (complaint: Complaint) => complaint.reporter)
-  complaint: Relation<Complaint[]>;
+  complaints: Relation<Complaint[]>;
 
   @OneToMany(
     () => Notification,
     (notification: Notification) => notification.user,
   )
-  notification: Relation<Notification[]>;
+  notifications: Relation<Notification[]>;
+
+  @OneToMany(
+    () => RefreshToken,
+    (refreshToken: RefreshToken) => refreshToken.user,
+  )
+  refreshTokens: Relation<RefreshToken[]>;
 }
