@@ -19,13 +19,19 @@ import { ThrottlerModule } from '@nestjs/throttler';
   imports: [
     UsersModule,
     PassportModule,
-    ThrottlerModule.forRoot([
-      {
-        name: 'default',
-        ttl: 60000,
-        limit: 5,
-      },
-    ]),
+    ThrottlerModule.forRoot({
+      throttlers: [
+        {
+          name: 'LoginRateLimiting',
+          ttl: 60000,
+          limit: 5,
+        },
+      ],
+      errorMessage: (_context, detail) =>
+        `Too many login requests. Please try again in ${Math.ceil(
+          detail.timeToExpire / 1000,
+        )} seconds.`,
+    }),
     TypeOrmModule.forFeature([RefreshToken, PasswordResetOtp]),
     JwtModule.registerAsync({
       global: true,

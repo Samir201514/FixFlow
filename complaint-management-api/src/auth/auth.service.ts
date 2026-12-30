@@ -48,21 +48,75 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, userAgent: string | null) {
-    const user = await this.usersService.findByEmail(dto.email);
+    const result = await this.dataSource.transaction(async (manager) => {
+      const user = await manager
+        .createQueryBuilder(User, 'user')
+        .addSelect('user.password')
+        .where('user.email = :email', {
+          email: dto.email.trim().toLowerCase(),
+        })
+        .setLock('pessimistic_write')
+        .getOne();
 
-    if (!user) {
+      if (!user) {
+        return { status: 'INVALID' as const };
+      }
+
+      const now = new Date();
+
+      if (user.lockedUntil && user.lockedUntil > now) {
+        return { status: 'INVALID' as const };
+      }
+
+      const isPasswordValid = await bcrypt.compare(dto.password, user.password);
+
+      if (!isPasswordValid) {
+        const windowExpired =
+          !user.failedLoginWindowStartedAt ||
+          now.getTime() - user.failedLoginWindowStartedAt.getTime() >
+            15 * 60 * 1000;
+
+        if (windowExpired) {
+          user.failedLoginAttempts = 1;
+          user.failedLoginWindowStartedAt = now;
+        } else {
+          user.failedLoginAttempts += 1;
+        }
+
+        if (user.failedLoginAttempts >= 5) {
+          user.lockedUntil = new Date(now.getTime() + 15 * 60 * 1000);
+        }
+
+        await manager.save(user);
+
+        return { status: 'INVALID' as const };
+      }
+
+      if (!user.isActive) {
+        return { status: 'INACTIVE' as const };
+      }
+
+      user.failedLoginAttempts = 0;
+      user.failedLoginWindowStartedAt = null;
+      user.lockedUntil = null;
+
+      await manager.save(user);
+
+      return {
+        status: 'SUCCESS' as const,
+        user,
+      };
+    });
+
+    if (result.status === 'INVALID') {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const isPasswordValid = await bcrypt.compare(dto.password, user.password);
-
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    if (!user.isActive) {
+    if (result.status === 'INACTIVE') {
       throw new ForbiddenException('Your account is deactivated');
     }
+
+    const user = result.user;
 
     const accessToken = this.jwtService.sign({
       sub: user.userId,
@@ -83,6 +137,7 @@ export class AuthService {
     }
 
     const sessionId = randomUUID();
+
     const refreshToken = await this.dataSource.transaction((manager) =>
       this.createRefreshToken(user, sessionId, userAgent, manager),
     );
