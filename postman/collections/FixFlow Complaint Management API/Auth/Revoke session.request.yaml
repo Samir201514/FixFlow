@@ -1,0 +1,7 @@
+$kind: http-request
+method: DELETE
+url: '{{baseUrl}}/auth/sessions/:sessionId'
+order: 2900
+pathVariables:
+  - key: sessionId
+    value: '{{sessionId}}'

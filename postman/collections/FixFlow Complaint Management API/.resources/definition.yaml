@@ -1,13 +1,12 @@
 $kind: collection
-name: FixFlow Complaint Management API
-description: 'REST API for the FixFlow complaint management system (NestJS). Roles: ADMIN, STAFF, USER. Run Auth > Login first; the afterResponse script stores the JWT in accessToken.'
+description: "REST API for the FixFlow complaint management system (NestJS). Roles: ADMIN, STAFF, USER. Run Auth > Login first; the afterResponse script stores the JWT in accessToken."
 variables:
-  - key: baseUrl
-    value: 'http://localhost:3000'
-  - key: accessToken
-    value: ''
+  baseUrl: http://localhost:3000
+  accessToken: ""
+  refreshToken: ""
+  resetEmail: ars@gmail.com
+  resetOtp: ""
 auth:
   type: bearer
   credentials:
-    - key: token
-      value: '{{accessToken}}'
+    token: "{{accessToken}}"

@@ -1,7 +1,9 @@
+import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { RegisterDto } from './dto/register.dto.js';
@@ -10,47 +12,51 @@ import { UsersService } from '../users/users.service.js';
 import * as bcrypt from 'bcrypt';
 import { LoginDto } from './dto/login.dto.js';
 import { UserRoles } from '../common/enums/user-roles.enum.js';
+import { RefreshToken } from './entities/refresh-token.entity.js';
+import { DataSource, EntityManager } from 'typeorm';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from 'crypto';
+import { User } from '../users/entities/user.entity.js';
+import { RefreshTokenDto } from './dto/refresh-token.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { EmailService } from './email.service.js';
+import { PasswordResetOtp } from './entities/password-reset-otp.entity.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
+    private readonly dataSource: DataSource,
+    private readonly emailService: EmailService,
   ) {}
 
   async register(dto: RegisterDto) {
-    const user = await this.usersService.createUser({
+    return this.usersService.createUser({
       ...dto,
       role: UserRoles.USER,
     });
-
-    if (!user) {
-      throw new BadRequestException('Something is wrong.');
-    }
-
-    return {
-      message: 'User Registertion Successful.',
-      data: {
-        userId: user.data.userId,
-        name: user.data.name,
-        email: user.data.email,
-        phone: user.data.phone,
-        role: user.data.role,
-        createdAt: user.data.createdAt,
-      },
-    };
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, userAgent: string | null) {
     const user = await this.usersService.findByEmail(dto.email);
 
     if (!user) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const pass = await bcrypt.compare(dto.password, user.password);
+    const isPasswordValid = await bcrypt.compare(dto.password, user.password);
 
-    if (!pass) {
+    if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -58,22 +64,35 @@ export class AuthService {
       throw new ForbiddenException('Your account is deactivated');
     }
 
-    const access_token = this.jwtService.sign({
+    const accessToken = this.jwtService.sign({
       sub: user.userId,
       email: user.email,
-      role: user.role,
     });
 
-    const time = this.jwtService.decode(access_token) as {
+    const tokenPayload = this.jwtService.decode(accessToken) as {
       iat: number;
       exp: number;
-    };
+    } | null;
+
+    if (
+      !tokenPayload ||
+      typeof tokenPayload.iat !== 'number' ||
+      typeof tokenPayload.exp !== 'number'
+    ) {
+      throw new UnauthorizedException('Unable to generate access token');
+    }
+
+    const sessionId = randomUUID();
+    const refreshToken = await this.dataSource.transaction((manager) =>
+      this.createRefreshToken(user, sessionId, userAgent, manager),
+    );
 
     return {
       message: 'Login Successful',
       data: {
-        accessToken: access_token,
-        expiresIn: `${(time.exp - time.iat)/60} min`,
+        accessToken,
+        refreshToken,
+        expiresIn: tokenPayload.exp - tokenPayload.iat,
         user: {
           userId: user.userId,
           name: user.name,
@@ -85,11 +104,517 @@ export class AuthService {
   }
 
   async profile(id: number) {
-    const user = await this.usersService.findById(id);
+    return this.usersService.findById(id);
+  }
+
+  // RefreshToken & Sessions Methods
+  private generateRefreshToken(): string {
+    return randomBytes(64).toString('hex');
+  }
+
+  private hashRefreshToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  private async createRefreshToken(
+    user: User,
+    sessionId: string,
+    userAgent: string | null,
+    manager: EntityManager,
+  ): Promise<string> {
+    const refreshToken = this.generateRefreshToken();
+    const tokenHash = this.hashRefreshToken(refreshToken);
+
+    const expiresAt = new Date(
+      Date.now() +
+        Number(
+          this.configService.getOrThrow<string>('REFRESH_TOKEN_TTL_DAYS'),
+        ) *
+          24 *
+          60 *
+          60 *
+          1000,
+    );
+
+    const createRefToken = manager.create(RefreshToken, {
+      user,
+      sessionId,
+      tokenHash,
+      expiresAt,
+      userAgent,
+    });
+
+    await manager.save(createRefToken);
+
+    return refreshToken;
+  }
+
+  async refresh(dto: RefreshTokenDto, userAgent: string | null) {
+    const tokenHash = this.hashRefreshToken(dto.refreshToken);
+    const now = new Date();
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const existingToken = await manager
+        .createQueryBuilder(RefreshToken, 'refresh_token')
+        .leftJoinAndSelect('refresh_token.user', 'user')
+        .where('refresh_token.tokenHash = :tokenHash', { tokenHash })
+        .setLock('pessimistic_write', undefined, ['refresh_token'])
+        .getOne();
+
+      if (!existingToken) {
+        return { error: 'INVALID' as const };
+      }
+
+      if (existingToken.usedAt || existingToken.revokedAt) {
+        await manager.update(
+          RefreshToken,
+          { sessionId: existingToken.sessionId },
+          { revokedAt: now },
+        );
+
+        return { error: 'REUSED' as const };
+      }
+
+      if (existingToken.expiresAt <= now) {
+        return { error: 'EXPIRED' as const };
+      }
+
+      if (!existingToken.user.isActive) {
+        return { error: 'INACTIVE' as const };
+      }
+
+      existingToken.usedAt = now;
+      await manager.save(existingToken);
+
+      const newRefreshToken = await this.createRefreshToken(
+        existingToken.user,
+        existingToken.sessionId,
+        userAgent,
+        manager,
+      );
+
+      return {
+        user: existingToken.user,
+        refreshToken: newRefreshToken,
+      };
+    });
+
+    if (result.error) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    const accessToken = this.jwtService.sign({
+      sub: result.user.userId,
+      email: result.user.email,
+    });
+
+    const tokenPayload = this.jwtService.decode(accessToken) as {
+      iat: number;
+      exp: number;
+    };
 
     return {
-      message: `User with ID:${id} Profile Retrieved Successfully.`,
-      data: user.data,
+      message: 'Token refreshed successfully',
+      data: {
+        accessToken,
+        refreshToken: result.refreshToken,
+        expiresIn: tokenPayload.exp - tokenPayload.iat,
+      },
     };
+  }
+
+  async logout(dto: RefreshTokenDto, userId: number) {
+    const tokenHash = this.hashRefreshToken(dto.refreshToken);
+
+    await this.dataSource.transaction(async (manager) => {
+      const existingToken = await manager
+        .createQueryBuilder(RefreshToken, 'refresh_token')
+        .innerJoin('refresh_token.user', 'user')
+        .where('refresh_token.tokenHash = :tokenHash', { tokenHash })
+        .andWhere('user.userId = :userId', { userId })
+        .setLock('pessimistic_write', undefined, ['refresh_token'])
+        .getOne();
+
+      if (!existingToken) {
+        return;
+      }
+
+      await manager
+        .createQueryBuilder()
+        .update(RefreshToken)
+        .set({ revokedAt: new Date() })
+        .where('sessionId = :sessionId', {
+          sessionId: existingToken.sessionId,
+        })
+        .andWhere('revokedAt IS NULL')
+        .execute();
+    });
+
+    return {
+      message: 'Logout successful',
+    };
+  }
+
+  async logoutAll(userId: number) {
+    const now = new Date();
+
+    await this.dataSource
+      .createQueryBuilder()
+      .update(RefreshToken)
+      .set({ revokedAt: now })
+      .where('"userId" = :userId', { userId })
+      .andWhere('"revokedAt" IS NULL')
+      .execute();
+
+    return {
+      message: 'Logged out from all devices successfully',
+    };
+  }
+
+  async getActiveSessions(userId: number) {
+    const sessions = await this.dataSource
+      .createQueryBuilder()
+      .select('refresh_token.sessionId', 'sessionId')
+      .addSelect('refresh_token.userAgent', 'userAgent')
+      .addSelect('refresh_token.createdAt', 'createdAt')
+      .addSelect('refresh_token.expiresAt', 'expiresAt')
+      .from(RefreshToken, 'refresh_token')
+      .innerJoin('refresh_token.user', 'user')
+      .distinctOn(['refresh_token.sessionId'])
+      .where('user.userId = :userId', { userId })
+      .andWhere('refresh_token.usedAt IS NULL')
+      .andWhere('refresh_token.revokedAt IS NULL')
+      .andWhere('refresh_token.expiresAt > :now', { now: new Date() })
+      .orderBy('refresh_token.sessionId', 'ASC')
+      .addOrderBy('refresh_token.createdAt', 'DESC')
+      .getRawMany();
+
+    return {
+      message: 'Active sessions retrieved successfully',
+      data: sessions,
+    };
+  }
+
+  async revokeSession(userId: number, sessionId: string) {
+    const result = await this.dataSource
+      .createQueryBuilder()
+      .update(RefreshToken)
+      .set({ revokedAt: new Date() })
+      .where('"userId" = :userId', { userId })
+      .andWhere('"sessionId" = :sessionId', { sessionId })
+      .andWhere('"revokedAt" IS NULL')
+      .execute();
+
+    if (result.affected === 0) {
+      throw new UnauthorizedException('Session not found or already revoked');
+    }
+
+    return {
+      message: 'Session revoked successfully',
+    };
+  }
+
+  async changePassword(userId: number, dto: ChangePasswordDto) {
+    await this.dataSource.transaction(async (manager) => {
+      const user = await manager
+        .createQueryBuilder(User, 'user')
+        .addSelect('user.password')
+        .where('user.userId = :userId', { userId })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!user) {
+        throw new UnauthorizedException('User account not found');
+      }
+
+      if (!user.isActive) {
+        throw new ForbiddenException('Your account is deactivated');
+      }
+
+      const isCurrentPasswordValid = await bcrypt.compare(
+        dto.currentPassword,
+        user.password,
+      );
+
+      if (!isCurrentPasswordValid) {
+        throw new UnauthorizedException('Current password is incorrect');
+      }
+
+      const isSamePassword = await bcrypt.compare(
+        dto.newPassword,
+        user.password,
+      );
+
+      if (isSamePassword) {
+        throw new BadRequestException(
+          'New password must be different from current password',
+        );
+      }
+
+      const hashedPassword = await bcrypt.hash(
+        dto.newPassword,
+        this.configService.getOrThrow<number>('BCRYPT_ROUNDS'),
+      );
+
+      await manager.update(User, { userId }, { password: hashedPassword });
+
+      // Revoke all refresh-token sessions.
+      await manager
+        .createQueryBuilder()
+        .update(RefreshToken)
+        .set({ revokedAt: new Date() })
+        .where('"userId" = :userId', { userId })
+        .andWhere('"revokedAt" IS NULL')
+        .execute();
+    });
+
+    return { message: 'Your Password Has Changed Successfully.' };
+  }
+
+  private generatePasswordResetOtp(): string {
+    return randomInt(0, 100000).toString().padStart(5, '0');
+  }
+
+  private hashPasswordResetOtp(otp: string): string {
+    const secret = this.configService.getOrThrow<string>('OTP_HASH_SECRET');
+    return createHmac('sha256', secret).update(otp).digest('hex');
+  }
+
+  private isOtpHashValid(otp: string, storedHash: string): boolean {
+    const suppliedHash = Buffer.from(this.hashPasswordResetOtp(otp), 'hex');
+    const expectedHash = Buffer.from(storedHash, 'hex');
+
+    return (
+      suppliedHash.length === expectedHash.length &&
+      timingSafeEqual(suppliedHash, expectedHash)
+    );
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.usersService.findByEmail(email);
+
+    const genericResponse = {
+      message:
+        'If an account exists with this email, password reset instructions will be sent.',
+    };
+
+    if (!user || !user.isActive) {
+      return genericResponse;
+    }
+
+    const now = new Date();
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const lockedUser = await manager
+        .createQueryBuilder(User, 'user')
+        .where('user.userId = :userId', { userId: user.userId })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!lockedUser || !lockedUser.isActive) {
+        return { status: 'NOT_AVAILABLE' as const };
+      }
+
+      let resetOtp = await manager
+        .createQueryBuilder(PasswordResetOtp, 'reset_otp')
+        .where('reset_otp.userId = :userId', {
+          userId: lockedUser.userId,
+        })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (resetOtp && resetOtp.resendAvailableAt > now) {
+        return { status: 'COOLDOWN' as const };
+      }
+
+      const otp = this.generatePasswordResetOtp();
+      const otpHash = this.hashPasswordResetOtp(otp);
+
+      const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
+      const resendAvailableAt = new Date(now.getTime() + 120 * 1000);
+
+      if (!resetOtp) {
+        resetOtp = manager.create(PasswordResetOtp, {
+          userId: lockedUser.userId,
+          otpHash,
+          expiresAt,
+          resendAvailableAt,
+          attempts: 0,
+          usedAt: null,
+        });
+      } else {
+        resetOtp.otpHash = otpHash;
+        resetOtp.expiresAt = expiresAt;
+        resetOtp.resendAvailableAt = resendAvailableAt;
+        resetOtp.attempts = 0;
+        resetOtp.usedAt = null;
+      }
+
+      await manager.save(PasswordResetOtp, resetOtp);
+
+      return {
+        status: 'CREATED' as const,
+        otp,
+        userEmail: lockedUser.email,
+      };
+    });
+
+    if (result.status === 'CREATED') {
+      try {
+        await this.emailService.sendPasswordResetOtp(
+          result.userEmail,
+          result.otp,
+        );
+      } catch {
+        await this.dataSource
+          .createQueryBuilder()
+          .update(PasswordResetOtp)
+          .set({
+            usedAt: new Date(),
+            resendAvailableAt: new Date(),
+          })
+          .where('"userId" = :userId', { userId: user.userId })
+          .andWhere('"usedAt" IS NULL')
+          .execute();
+
+        throw new ServiceUnavailableException(
+          'Unable to send password reset email. Please try again later.',
+        );
+      }
+    }
+
+    return genericResponse;
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const now = new Date();
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const user = await manager
+        .createQueryBuilder(User, 'user')
+        .addSelect('user.password')
+        .where('user.email = :email', { email })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!user || !user.isActive) {
+        return { status: 'INVALID' as const };
+      }
+
+      const resetOtp = await manager
+        .createQueryBuilder(PasswordResetOtp, 'reset_otp')
+        .where('reset_otp.userId = :userId', { userId: user.userId })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!resetOtp || resetOtp.usedAt) {
+        return { status: 'INVALID' as const };
+      }
+
+      if (resetOtp.expiresAt <= now) {
+        resetOtp.usedAt = now;
+        await manager.save(PasswordResetOtp, resetOtp);
+
+        return { status: 'EXPIRED' as const };
+      }
+
+      if (resetOtp.attempts >= 5) {
+        resetOtp.usedAt = now;
+        await manager.save(PasswordResetOtp, resetOtp);
+
+        return { status: 'ATTEMPTS_EXCEEDED' as const };
+      }
+
+      if (!this.isOtpHashValid(dto.otp, resetOtp.otpHash)) {
+        resetOtp.attempts += 1;
+
+        if (resetOtp.attempts >= 5) {
+          resetOtp.usedAt = now;
+        }
+
+        await manager.save(PasswordResetOtp, resetOtp);
+
+        return {
+          status: 'INVALID_OTP' as const,
+          attemptsRemaining: 5 - resetOtp.attempts,
+        };
+      }
+
+      const isSamePassword = await bcrypt.compare(
+        dto.newPassword,
+        user.password,
+      );
+
+      if (isSamePassword) {
+        return { status: 'SAME_PASSWORD' as const };
+      }
+
+      if (dto.newPassword !== dto.confirmNewPassword) {
+        throw new BadRequestException(
+          'New password and confirm password do not match.',
+        );
+      }
+
+      const passwordHash = await bcrypt.hash(
+        dto.newPassword,
+        this.configService.getOrThrow<number>('BCRYPT_ROUNDS'),
+      );
+
+      await manager.update(
+        User,
+        { userId: user.userId },
+        { password: passwordHash },
+      );
+
+      resetOtp.usedAt = now;
+      await manager.save(PasswordResetOtp, resetOtp);
+
+      await manager
+        .createQueryBuilder()
+        .update(RefreshToken)
+        .set({ revokedAt: now })
+        .where('"userId" = :userId', { userId: user.userId })
+        .andWhere('"revokedAt" IS NULL')
+        .execute();
+
+      return { status: 'SUCCESS' as const };
+    });
+
+    switch (result.status) {
+      case 'SUCCESS':
+        return {
+          message:
+            'Password reset successful. Please log in again with your new password.',
+        };
+
+      case 'INVALID_OTP':
+        throw new BadRequestException(
+          result.attemptsRemaining > 0
+            ? `Invalid OTP. ${result.attemptsRemaining} attempts remaining.`
+            : 'Too many incorrect attempts. Request a new OTP.',
+        );
+
+      case 'EXPIRED':
+        throw new BadRequestException(
+          'OTP has expired. Please request a new OTP.',
+        );
+
+      case 'ATTEMPTS_EXCEEDED':
+        throw new BadRequestException(
+          'Too many incorrect attempts. Request a new OTP.',
+        );
+
+      case 'SAME_PASSWORD':
+        throw new BadRequestException(
+          'New password must be different from your current password.',
+        );
+
+      default:
+        throw new BadRequestException(
+          'Invalid or expired password reset request.',
+        );
+    }
   }
 }

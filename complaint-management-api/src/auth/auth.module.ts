@@ -8,11 +8,17 @@ import { PassportModule } from '@nestjs/passport';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../common/guards/roles.guard.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { RefreshToken } from './entities/refresh-token.entity.js';
+import { EmailService } from './email.service.js';
+import { PasswordResetOtp } from './entities/password-reset-otp.entity.js';
 
 @Module({
   imports: [
     UsersModule,
     PassportModule,
+    TypeOrmModule.forFeature([RefreshToken, PasswordResetOtp]),
     JwtModule.registerAsync({
       global: true,
       imports: [ConfigModule],
@@ -20,13 +26,22 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       useFactory: (configService: ConfigService) => ({
         secret: configService.getOrThrow<string>('JWT_SECRET_KEY'),
         signOptions: {
-          expiresIn: configService.getOrThrow<string>('JWT_EXPIRES_IN') as any,
+          expiresIn:
+            configService.getOrThrow<`${number}${'s' | 'm' | 'h' | 'd'}`>(
+              'JWT_EXPIRES_IN',
+            ),
         },
       }),
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthStrategy, JwtAuthGuard, RolesGuard],
+  providers: [
+    AuthService,
+    EmailService,
+    JwtAuthStrategy,
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
   exports: [AuthService],
 })
 export class AuthModule {}

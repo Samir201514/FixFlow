@@ -19,6 +19,7 @@ FixFlow is built using **NestJS, TypeScript, PostgreSQL, and TypeORM**, with JWT
 - JWT-based authentication.
 - Role-based access control (`USER`, `STAFF`, `ADMIN`).
 - Protected API endpoints.
+- Password changes and emailed OTP password recovery.
 
 ### User Management
 
@@ -87,10 +88,10 @@ FixFlow/
 │   │   ├── assignments/
 │   │   ├── complaint-history/
 │   │   ├── complaint-attachments/
-│   │   ├── complaint-tags/
 │   │   ├── notifications/
 │   │   ├── feedback/
 │   │   ├── tags/
+│   │   ├── database/
 │   │   ├── common/
 │   │   ├── config/
 │   │   ├── app.module.ts
@@ -158,9 +159,15 @@ You can execute this command through pgAdmin or the PostgreSQL command-line inte
 
 ### 5. Configure Environment Variables
 
-Create a `.env` file inside the `complaint-management-api` directory.
+From the `complaint-management-api` directory, copy `.env.example` to `.env`:
 
-Use the following configuration as a reference. Ensure the variable names match the application's environment validation schema.
+```powershell
+Copy-Item .env.example .env
+```
+
+The application loads `.env`; `.env.example` is a template and is not loaded directly. Replace the database and JWT placeholders in `.env`. The template includes the attachment storage settings shown below.
+
+Ensure the variable names match the application's environment validation schema.
 
 ```env
 # Application
@@ -175,8 +182,23 @@ DB_PASSWORD=your_database_password
 DB_DATABASE=fixflow_db
 
 # JWT Authentication
-JWT_SECRET=replace_with_a_secure_random_secret
-JWT_EXPIRES_IN=1d
+JWT_SECRET_KEY=replace_with_a_secure_random_secret
+JWT_EXPIRES_IN=15m
+REFRESH_TOKEN_TTL_DAYS=7
+BCRYPT_ROUNDS=10
+
+# Password reset email
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-email@gmail.com
+SMTP_PASSWORD=your-google-app-password
+SMTP_FROM=your-email@gmail.com
+OTP_HASH_SECRET=replace-with-a-random-secret-of-at-least-32-characters
+
+# Local complaint image storage (5 MiB maximum)
+UPLOAD_DIR=./uploads
+MAX_FILE_SIZE=5242880
 ```
 
 **Important:**
@@ -184,7 +206,33 @@ JWT_EXPIRES_IN=1d
 - Replace the database credentials with your own PostgreSQL credentials.
 - Use a strong, unique JWT secret.
 - Never commit your `.env` file or expose database credentials.
+- Configure SMTP credentials and `OTP_HASH_SECRET` before using password recovery.
 - Keep `.env.example` limited to placeholder values.
+- `UPLOAD_DIR` is created automatically and is ignored by Git. Uploaded complaint images are stored there and served only through authenticated API routes.
+- `MAX_FILE_SIZE` may be lowered for an environment but cannot exceed 5 MiB.
+
+### Database migrations
+
+The current application enables TypeORM schema synchronization. This setting is appropriate only for local/development use and is not a production-safe migration strategy. Migration registration and automatic migration execution are disabled in application startup.
+
+For an existing database created with the legacy complaint-tag schema, a standalone reviewed migration remains available for manual use:
+
+```powershell
+npm run migration:show
+npm run migration:run
+```
+
+The migration is not run automatically. It retains `complaint_tags_legacy_backup` for verification. Keep that recovery table for as long as rollback may be required; removing it makes `npm run migration:revert` unavailable. `npm run migration:revert` is a manual, reviewed rollback that restores the legacy table shape and current associations.
+
+The repository does not yet include a baseline migration for an empty database. A new empty database therefore needs its base schema provisioned separately before the complaint-tag upgrade migration can run.
+
+### Testing complaint image uploads with Postman
+
+Use the existing [Complaint Attachment requests](./postman/collections/FixFlow%20Complaint%20Management%20API/Complaint%20Attachment/) in the FixFlow Postman collection. Configure its `baseUrl`, `accessToken`, `complaintId`, and `imagePath` variables. For **Upload image**, set the `file` form-data field to type **File** and select a local `.jpg`, `.jpeg`, `.png`, or `.webp` image (maximum 5 MiB). Do not set the multipart `Content-Type` header manually. Then run **List attachments**, **Get attachment**, **Get attachment image**, and **Delete attachment**. **Upload without file** demonstrates the expected 400 response.
+
+Local disk storage is intended for development or a single server with persistent storage. Back up the `UPLOAD_DIR` directory and use a shared persistent mount if multiple API instances must access the same image files.
+
+The Postman collection also includes **Auth > Change password**, **Auth > Forgot password**, and **Auth > Reset password**. Change-password expects `currentPassword` and `newPassword`; a successful response revokes all refresh-token sessions, so the user must log in again. Forgot-password returns a generic response and emails an active account a five-digit OTP. Set `resetEmail` and the emailed `resetOtp` collection variables, then run Reset password with matching strong passwords; successful reset also revokes all refresh-token sessions.
 
 ### 6. Run the Application
 
@@ -250,12 +298,11 @@ The application is organized into the following functional modules:
 | Departments           | Department management                         |
 | Staff Profiles        | Staff profile management                      |
 | Categories            | Complaint category management                 |
-| Complaints            | Complaint creation, retrieval, and management |
+| Complaints            | Complaint creation, retrieval, management, and catalog-tag association |
 | Assignments           | Complaint assignment and staff workflow       |
 | Complaint History     | Complaint status history                      |
-| Complaint Attachments | Attachment controller is present but its routes are not registered in the module |
-| Complaint Tags        | Tag association with complaints               |
-| Tags                  | Tag management                                |
+| Complaint Attachments | JWT-protected metadata CRUD and local JPEG, PNG, and WebP uploads |
+| Tags                  | Tag catalogue CRUD                            |
 | Notifications         | User notifications                            |
 | Feedback              | Complaint feedback                            |
 

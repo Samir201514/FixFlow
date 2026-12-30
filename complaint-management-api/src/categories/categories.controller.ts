@@ -1,4 +1,3 @@
-import { JwtAuthGuard } from './../common/guards/jwt-auth.guard.js';
 import { UserRoles } from './../common/enums/user-roles.enum.js';
 import {
   Body,
@@ -10,7 +9,6 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CategoriesService } from './categories.service.js';
@@ -19,14 +17,13 @@ import { UpdateCategoryDto } from './dto/update-category.dto.js';
 import { CategoryQueryDto } from './dto/category-query.dto.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 import { AuditEntity } from '../common/decorators/audit-entity.decorator.js';
-import { RolesGuard } from '../common/guards/roles.guard.js';
 import { Category } from './entities/category.entity.js';
 
 @ApiTags('Categories')
 @ApiBearerAuth()
 @AuditEntity(Category)
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('categories')
 export class CategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}
@@ -38,12 +35,15 @@ export class CategoriesController {
   }
 
   @Get()
-  findAll(@Query() query: CategoryQueryDto, @CurrentUser() actor: any) {
+  findAll(@Query() query: CategoryQueryDto, @CurrentUser() actor: IAuthUser) {
     return this.categoriesService.findAll(query, actor);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() actor: any) {
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: IAuthUser,
+  ) {
     return this.categoriesService.findOne(id, actor);
   }
 
