@@ -13,11 +13,19 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { RefreshToken } from './entities/refresh-token.entity.js';
 import { EmailService } from './email.service.js';
 import { PasswordResetOtp } from './entities/password-reset-otp.entity.js';
+import { ThrottlerModule } from '@nestjs/throttler';
 
 @Module({
   imports: [
     UsersModule,
     PassportModule,
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60000,
+        limit: 5,
+      },
+    ]),
     TypeOrmModule.forFeature([RefreshToken, PasswordResetOtp]),
     JwtModule.registerAsync({
       global: true,
