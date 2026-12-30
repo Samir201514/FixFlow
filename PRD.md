@@ -79,7 +79,7 @@ See `docs/ARCHITECTURE.md` for the current technical design and `docs/DATABASE.m
 
 The controllers expose endpoints for authentication, users, complaints, assignments, departments, staff profiles, categories, tags, notifications, feedback, and complaint attachments. Complaint tags are catalog associations selected during complaint creation; separate complaint-tag routes are not exposed. Attachment support includes authenticated metadata operations and local image uploads for JPEG, PNG, and WebP (up to 5 MiB); the audit controller exposes CRUD-shaped routes, but its service and entity are scaffolds rather than a functioning persistent audit implementation.
 
-The implemented authentication workflow includes login, refresh-token rotation, logout, session listing/revocation, and authenticated password changes that revoke all refresh-token sessions for the user.
+The implemented authentication workflow includes login, refresh-token rotation, logout, session listing/revocation, authenticated password changes, and public forgot/reset password flows using five-digit emailed OTPs. Password changes and successful resets revoke all refresh-token sessions for the user.
 
 The route inventory and declared controller-level access rules are maintained in `docs/API_DOCUMENTATION.md`.
 

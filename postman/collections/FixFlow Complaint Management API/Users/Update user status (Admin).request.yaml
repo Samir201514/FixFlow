@@ -1,0 +1,15 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/users/:id/status'
+order: 3100
+pathVariables:
+  - key: id
+    value: '2'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "isActive": false
+    }

@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { RegisterDto } from './dto/register.dto.js';
@@ -13,10 +14,21 @@ import { LoginDto } from './dto/login.dto.js';
 import { UserRoles } from '../common/enums/user-roles.enum.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
 import { DataSource, EntityManager } from 'typeorm';
-import { createHash, randomBytes, randomUUID } from 'crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from 'crypto';
 import { User } from '../users/entities/user.entity.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { EmailService } from './email.service.js';
+import { PasswordResetOtp } from './entities/password-reset-otp.entity.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 
 @Injectable()
 export class AuthService {
@@ -25,6 +37,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
+    private readonly emailService: EmailService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -355,6 +368,253 @@ export class AuthService {
         .execute();
     });
 
-    return null;
+    return { message: 'Your Password Has Changed Successfully.' };
+  }
+
+  private generatePasswordResetOtp(): string {
+    return randomInt(0, 100000).toString().padStart(5, '0');
+  }
+
+  private hashPasswordResetOtp(otp: string): string {
+    const secret = this.configService.getOrThrow<string>('OTP_HASH_SECRET');
+    return createHmac('sha256', secret).update(otp).digest('hex');
+  }
+
+  private isOtpHashValid(otp: string, storedHash: string): boolean {
+    const suppliedHash = Buffer.from(this.hashPasswordResetOtp(otp), 'hex');
+    const expectedHash = Buffer.from(storedHash, 'hex');
+
+    return (
+      suppliedHash.length === expectedHash.length &&
+      timingSafeEqual(suppliedHash, expectedHash)
+    );
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.usersService.findByEmail(email);
+
+    const genericResponse = {
+      message:
+        'If an account exists with this email, password reset instructions will be sent.',
+    };
+
+    if (!user || !user.isActive) {
+      return genericResponse;
+    }
+
+    const now = new Date();
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const lockedUser = await manager
+        .createQueryBuilder(User, 'user')
+        .where('user.userId = :userId', { userId: user.userId })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!lockedUser || !lockedUser.isActive) {
+        return { status: 'NOT_AVAILABLE' as const };
+      }
+
+      let resetOtp = await manager
+        .createQueryBuilder(PasswordResetOtp, 'reset_otp')
+        .where('reset_otp.userId = :userId', {
+          userId: lockedUser.userId,
+        })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (resetOtp && resetOtp.resendAvailableAt > now) {
+        return { status: 'COOLDOWN' as const };
+      }
+
+      const otp = this.generatePasswordResetOtp();
+      const otpHash = this.hashPasswordResetOtp(otp);
+
+      const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
+      const resendAvailableAt = new Date(now.getTime() + 120 * 1000);
+
+      if (!resetOtp) {
+        resetOtp = manager.create(PasswordResetOtp, {
+          userId: lockedUser.userId,
+          otpHash,
+          expiresAt,
+          resendAvailableAt,
+          attempts: 0,
+          usedAt: null,
+        });
+      } else {
+        resetOtp.otpHash = otpHash;
+        resetOtp.expiresAt = expiresAt;
+        resetOtp.resendAvailableAt = resendAvailableAt;
+        resetOtp.attempts = 0;
+        resetOtp.usedAt = null;
+      }
+
+      await manager.save(PasswordResetOtp, resetOtp);
+
+      return {
+        status: 'CREATED' as const,
+        otp,
+        userEmail: lockedUser.email,
+      };
+    });
+
+    if (result.status === 'CREATED') {
+      try {
+        await this.emailService.sendPasswordResetOtp(
+          result.userEmail,
+          result.otp,
+        );
+      } catch {
+        await this.dataSource
+          .createQueryBuilder()
+          .update(PasswordResetOtp)
+          .set({
+            usedAt: new Date(),
+            resendAvailableAt: new Date(),
+          })
+          .where('"userId" = :userId', { userId: user.userId })
+          .andWhere('"usedAt" IS NULL')
+          .execute();
+
+        throw new ServiceUnavailableException(
+          'Unable to send password reset email. Please try again later.',
+        );
+      }
+    }
+
+    return genericResponse;
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const now = new Date();
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      const user = await manager
+        .createQueryBuilder(User, 'user')
+        .addSelect('user.password')
+        .where('user.email = :email', { email })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!user || !user.isActive) {
+        return { status: 'INVALID' as const };
+      }
+
+      const resetOtp = await manager
+        .createQueryBuilder(PasswordResetOtp, 'reset_otp')
+        .where('reset_otp.userId = :userId', { userId: user.userId })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!resetOtp || resetOtp.usedAt) {
+        return { status: 'INVALID' as const };
+      }
+
+      if (resetOtp.expiresAt <= now) {
+        resetOtp.usedAt = now;
+        await manager.save(PasswordResetOtp, resetOtp);
+
+        return { status: 'EXPIRED' as const };
+      }
+
+      if (resetOtp.attempts >= 5) {
+        resetOtp.usedAt = now;
+        await manager.save(PasswordResetOtp, resetOtp);
+
+        return { status: 'ATTEMPTS_EXCEEDED' as const };
+      }
+
+      if (!this.isOtpHashValid(dto.otp, resetOtp.otpHash)) {
+        resetOtp.attempts += 1;
+
+        if (resetOtp.attempts >= 5) {
+          resetOtp.usedAt = now;
+        }
+
+        await manager.save(PasswordResetOtp, resetOtp);
+
+        return {
+          status: 'INVALID_OTP' as const,
+          attemptsRemaining: 5 - resetOtp.attempts,
+        };
+      }
+
+      const isSamePassword = await bcrypt.compare(
+        dto.newPassword,
+        user.password,
+      );
+
+      if (isSamePassword) {
+        return { status: 'SAME_PASSWORD' as const };
+      }
+
+      if (dto.newPassword !== dto.confirmNewPassword) {
+        throw new BadRequestException(
+          'New password and confirm password do not match.',
+        );
+      }
+
+      const passwordHash = await bcrypt.hash(
+        dto.newPassword,
+        this.configService.getOrThrow<number>('BCRYPT_ROUNDS'),
+      );
+
+      await manager.update(
+        User,
+        { userId: user.userId },
+        { password: passwordHash },
+      );
+
+      resetOtp.usedAt = now;
+      await manager.save(PasswordResetOtp, resetOtp);
+
+      await manager
+        .createQueryBuilder()
+        .update(RefreshToken)
+        .set({ revokedAt: now })
+        .where('"userId" = :userId', { userId: user.userId })
+        .andWhere('"revokedAt" IS NULL')
+        .execute();
+
+      return { status: 'SUCCESS' as const };
+    });
+
+    switch (result.status) {
+      case 'SUCCESS':
+        return {
+          message:
+            'Password reset successful. Please log in again with your new password.',
+        };
+
+      case 'INVALID_OTP':
+        throw new BadRequestException(
+          result.attemptsRemaining > 0
+            ? `Invalid OTP. ${result.attemptsRemaining} attempts remaining.`
+            : 'Too many incorrect attempts. Request a new OTP.',
+        );
+
+      case 'EXPIRED':
+        throw new BadRequestException(
+          'OTP has expired. Please request a new OTP.',
+        );
+
+      case 'ATTEMPTS_EXCEEDED':
+        throw new BadRequestException(
+          'Too many incorrect attempts. Request a new OTP.',
+        );
+
+      case 'SAME_PASSWORD':
+        throw new BadRequestException(
+          'New password must be different from your current password.',
+        );
+
+      default:
+        throw new BadRequestException(
+          'Invalid or expired password reset request.',
+        );
+    }
   }
 }

@@ -13,15 +13,15 @@ describe('ResponseInterceptor', () => {
   const interceptor = new ResponseInterceptor();
   const context = {} as ExecutionContext;
 
-  it('wraps raw data in the standard success envelope', async () => {
+  it('wraps raw array data in the standard success envelope', async () => {
     const result = await firstValueFrom(
-      interceptor.intercept(context, createNext({ id: 1 })),
+      interceptor.intercept(context, createNext([{ id: 1 }])),
     );
 
     expect(result).toEqual({
       success: true,
       message: 'Request successful',
-      data: { id: 1 },
+      data: [{ id: 1 }],
       meta: null,
     });
   });

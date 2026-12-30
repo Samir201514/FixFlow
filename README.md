@@ -19,6 +19,7 @@ FixFlow is built using **NestJS, TypeScript, PostgreSQL, and TypeORM**, with JWT
 - JWT-based authentication.
 - Role-based access control (`USER`, `STAFF`, `ADMIN`).
 - Protected API endpoints.
+- Password changes and emailed OTP password recovery.
 
 ### User Management
 
@@ -184,6 +185,16 @@ DB_DATABASE=fixflow_db
 JWT_SECRET_KEY=replace_with_a_secure_random_secret
 JWT_EXPIRES_IN=15m
 REFRESH_TOKEN_TTL_DAYS=7
+BCRYPT_ROUNDS=10
+
+# Password reset email
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-email@gmail.com
+SMTP_PASSWORD=your-google-app-password
+SMTP_FROM=your-email@gmail.com
+OTP_HASH_SECRET=replace-with-a-random-secret-of-at-least-32-characters
 
 # Local complaint image storage (5 MiB maximum)
 UPLOAD_DIR=./uploads
@@ -195,6 +206,7 @@ MAX_FILE_SIZE=5242880
 - Replace the database credentials with your own PostgreSQL credentials.
 - Use a strong, unique JWT secret.
 - Never commit your `.env` file or expose database credentials.
+- Configure SMTP credentials and `OTP_HASH_SECRET` before using password recovery.
 - Keep `.env.example` limited to placeholder values.
 - `UPLOAD_DIR` is created automatically and is ignored by Git. Uploaded complaint images are stored there and served only through authenticated API routes.
 - `MAX_FILE_SIZE` may be lowered for an environment but cannot exceed 5 MiB.
@@ -220,7 +232,7 @@ Use the existing [Complaint Attachment requests](./postman/collections/FixFlow%2
 
 Local disk storage is intended for development or a single server with persistent storage. Back up the `UPLOAD_DIR` directory and use a shared persistent mount if multiple API instances must access the same image files.
 
-The Postman collection also includes **Auth > Change password** for updating the authenticated user's password. The request expects `currentPassword` and `newPassword`; a successful response revokes all refresh-token sessions, so the user must log in again to obtain a new refresh token.
+The Postman collection also includes **Auth > Change password**, **Auth > Forgot password**, and **Auth > Reset password**. Change-password expects `currentPassword` and `newPassword`; a successful response revokes all refresh-token sessions, so the user must log in again. Forgot-password returns a generic response and emails an active account a five-digit OTP. Set `resetEmail` and the emailed `resetOtp` collection variables, then run Reset password with matching strong passwords; successful reset also revokes all refresh-token sessions.
 
 ### 6. Run the Application
 

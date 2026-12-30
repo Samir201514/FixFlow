@@ -18,7 +18,6 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware.js';
 import { DepartmentsModule } from './department/department.module.js';
 import { StaffProfilesModule } from './staff-profile/staff-profile.module.js';
 import { TagsModule } from './tag/tag.module.js';
-import { DirectComplaintTagManyToMany1798588800000 } from './database/migrations/1798588800000-DirectComplaintTagManyToMany.migration.js';
 
 @Module({
   imports: [

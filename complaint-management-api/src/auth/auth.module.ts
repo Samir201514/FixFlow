@@ -11,12 +11,14 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RefreshToken } from './entities/refresh-token.entity.js';
+import { EmailService } from './email.service.js';
+import { PasswordResetOtp } from './entities/password-reset-otp.entity.js';
 
 @Module({
   imports: [
     UsersModule,
     PassportModule,
-    TypeOrmModule.forFeature([RefreshToken]),
+    TypeOrmModule.forFeature([RefreshToken, PasswordResetOtp]),
     JwtModule.registerAsync({
       global: true,
       imports: [ConfigModule],
@@ -35,6 +37,7 @@ import { RefreshToken } from './entities/refresh-token.entity.js';
   controllers: [AuthController],
   providers: [
     AuthService,
+    EmailService,
     JwtAuthStrategy,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

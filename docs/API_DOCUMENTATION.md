@@ -52,10 +52,16 @@ The examples show the response structure; actual payloads depend on the endpoint
 | GET | `/auth/sessions` | JWT | List active login sessions |
 | DELETE | `/auth/sessions/:sessionId` | JWT | Revoke one active login session |
 | POST | `/auth/change-password` | JWT | Change the authenticated user's password and revoke all refresh-token sessions |
+| POST | `/auth/forgot-password` | Public | Request a password-reset OTP by email |
+| POST | `/auth/reset-password` | Public | Reset the password using a valid email and OTP |
 
 `/auth/refresh` is `@Public()` and validates, rotates, and checks reuse/revocation of the refresh token in the request body. The logout and session routes require the normal JWT access token. `RefreshTokenDto` requires a non-empty `refreshToken` string.
 
 `POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. A client must authenticate again after changing the password.
+
+`POST /auth/forgot-password` requires an `email` string. It returns the same generic response whether the account exists or is active, and sends a five-digit OTP by email only when a reset can be created. OTPs expire after five minutes and may be resent after a 120-second cooldown. Email delivery failures invalidate the reset request and return `503 Service Unavailable`.
+
+`POST /auth/reset-password` requires `email`, a five-digit `otp`, `newPassword`, and matching `confirmNewPassword`. The new password must contain at least 8 characters and include uppercase, lowercase, numeric, and special characters. The OTP is limited to five failed attempts, and a successful reset changes the password and revokes all refresh-token sessions. The endpoint returns `400 Bad Request` for invalid, expired, or exhausted OTP requests and for a password that matches the current password.
 
 ## 4. Users
 
@@ -67,6 +73,7 @@ All routes use JWT and RolesGuard at controller level.
 | GET | `/users/filter` | ADMIN | List/filter users |
 | PATCH | `/users/:id` | No role metadata | Update a user; service receives actor context |
 | DELETE | `/users/:id` | No role metadata | Delete a user; service receives actor context |
+| PATCH | `/users/:id/status` | ADMIN | Activate or deactivate a user account |
 
 The update and delete routes have no `@Roles()` metadata in the controller. Their service-level authorization/ownership checks must be considered when evaluating access.
 

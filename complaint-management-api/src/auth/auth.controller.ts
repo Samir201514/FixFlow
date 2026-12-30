@@ -18,6 +18,8 @@ import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 import { Public } from '../common/decorators/public.decorator.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -131,5 +133,33 @@ export class AuthController {
     @CurrentUser() user: IAuthUser,
   ) {
     return this.authService.changePassword(user.userId, dto);
+  }
+
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request a password reset OTP by email' })
+  @ApiResponse({
+    status: 200,
+    description: 'Password reset instructions response',
+  })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset password using email and OTP' })
+  @ApiResponse({
+    status: 200,
+    description: 'Password reset successful',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid or expired OTP or invalid new password',
+  })
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 }

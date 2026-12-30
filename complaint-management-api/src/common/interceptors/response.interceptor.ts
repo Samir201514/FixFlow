@@ -12,9 +12,10 @@ import type {
 } from '../interfaces/api-response.interface.js';
 
 @Injectable()
-export class ResponseInterceptor<T>
-  implements NestInterceptor<T, IApiSuccessResponse<T> | StreamableFile>
-{
+export class ResponseInterceptor<T> implements NestInterceptor<
+  T,
+  IApiSuccessResponse<T> | StreamableFile
+> {
   intercept(
     _context: ExecutionContext,
     next: CallHandler<T>,
@@ -25,7 +26,11 @@ export class ResponseInterceptor<T>
           return response;
         }
 
-        if (typeof response === 'object' && response !== null) {
+        if (
+          typeof response === 'object' &&
+          response !== null &&
+          !Array.isArray(response)
+        ) {
           const record = response as Record<string, unknown>;
 
           if (record.success === true && 'data' in record) {
@@ -38,7 +43,7 @@ export class ResponseInterceptor<T>
               typeof record.message === 'string'
                 ? record.message
                 : 'Request successful',
-            data: ('data' in record ? record.data : response) as T,
+            data: ('data' in record ? record.data : null) as T,
             meta: (record.meta as IPaginationMeta | null | undefined) ?? null,
           };
         }
