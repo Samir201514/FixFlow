@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: "{{baseUrl}}/complaint-attachment/complaint/:complaintId"
+order: 3000
+pathVariables:
+  - key: complaintId
+    value: "{{complaintId}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Attachment list returns 200 OK', function () {
+        pm.response.to.have.status(200);
+      });
+      const body = pm.response.json();
+      pm.test('Response contains an attachment array', function () {
+        pm.expect(body.data).to.be.an('array');
+      });

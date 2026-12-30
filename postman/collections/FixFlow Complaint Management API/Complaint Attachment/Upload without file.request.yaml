@@ -1,0 +1,14 @@
+$kind: http-request
+method: POST
+url: "{{baseUrl}}/complaint-attachment/complaint/:complaintId/upload"
+order: 8000
+pathVariables:
+  - key: complaintId
+    value: "{{complaintId}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Missing file returns 400 Bad Request', function () {
+        pm.response.to.have.status(400);
+      });

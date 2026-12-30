@@ -1,8 +1,12 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import type { IAuthUser } from '../interfaces/auth-user.interface.js';
 
 export const CurrentUser = createParamDecorator(
-  (data: string | undefined, ctx: ExecutionContext) => {
-    const request = ctx.switchToHttp().getRequest();
+  <K extends keyof IAuthUser>(
+    data: K | undefined,
+    ctx: ExecutionContext,
+  ): IAuthUser | IAuthUser[K] | undefined => {
+    const request = ctx.switchToHttp().getRequest<{ user?: IAuthUser }>();
 
     if (data) {
       return request.user?.[data];

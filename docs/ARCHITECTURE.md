@@ -43,6 +43,7 @@ The diagram represents the broad application structure. Individual modules may h
 | Authentication | Passport JWT and `@nestjs/jwt` |
 | Password hashing | bcrypt |
 | DTO validation | class-validator, class-transformer, Joi |
+| Image metadata parsing | image-size |
 | API documentation | @nestjs/swagger |
 | Tests | Vitest, Supertest |
 | Lint / format | Oxlint, Prettier |
@@ -67,26 +68,23 @@ The middleware sequence registered in `AppModule` is `RequestIdMiddleware` follo
 
 | Module | Responsibility represented by source |
 |---|---|
-| Auth | Registration, login, JWT profile |
+| Auth | Registration, login, JWT profile, refresh/logout sessions, password changes, OTP password reset |
 | Users | User account management |
-| Complaints | Complaint submission, lookup, review, update, confirmation, reopening |
+| Complaints | Complaint submission, lookup, review, update, confirmation, reopening, and catalog-tag association |
 | Complaint assignments | Assign, reassign, accept, reject, progress, resolve |
 | Complaint history | Complaint status history |
-| Complaint attachments | Attachment metadata service/controller scaffold; controller is not registered, so its routes are unavailable |
-| Complaint tags | Associate tags with complaints |
+| Complaint attachments | JWT-protected metadata CRUD and Multer-based local image storage; validates JPEG, PNG, and WebP structure and delegates complaint access checks to ComplaintsService |
 | Categories | Complaint categories and default priority |
-| Tags | Tag catalogue |
+| Tags | Tag catalogue CRUD; associated with complaints through the direct ManyToMany relation |
 | Departments | Department management |
 | Staff profiles | Staff-to-department profile records |
 | Notifications | User notification listing and read state |
 | Feedback | Complaint feedback |
-| Audit | Present as a module/controller scaffold; persistent audit behavior is not implemented in this snapshot |
+| Audit | Present as a module/controller scaffold under `src/audit/`, unregistered from `AppModule` so unfinished endpoints are not exposed; persistent audit behavior is not implemented |
 
 ## 5. Authentication and authorization
 
-The project defines `USER`, `STAFF`, and `ADMIN` roles. JWT authentication is implemented through the auth module and `JwtAuthGuard`. Role checks use `Roles` metadata and `RolesGuard`.
-
-Authorization must be verified per endpoint. A controller that declares `@Roles()` without applying `RolesGuard` does not enforce the metadata. The current TagsController is one such case in the supplied archive.
+The project defines `USER`, `STAFF`, and `ADMIN` roles (`UserRoles`). JWT authentication (`JwtAuthGuard`) and role authorization (`RolesGuard`) are registered globally via `APP_GUARD` in `AuthModule`. Routes marked with `@Public()` bypass both guards; protected routes enforce `@Roles()` metadata globally.
 
 ## 6. Response handling
 
@@ -103,13 +101,17 @@ Successful controller results pass through `ResponseInterceptor`, which produces
 
 The actual `message`, `data`, and `meta` values depend on the service return value.
 
-`HttpExceptionFilter` formats errors with `success: false`, `statusCode`, `error`, `message`, `path`, and `timestamp`.
+`HttpExceptionFilter` formats errors with `success: false`, `statusCode`, `error`, `message`, `method`, `path`, `requestId`, and `timestamp`.
 
 ## 7. Configuration
 
 Configuration is loaded from `.env` by `ConfigModule`. `.env.example` and `src/config/env.validation.ts` define the expected variables. The JWT secret variable is `JWT_SECRET_KEY` (not `JWT_SECRET`).
 
-The current TypeORM configuration uses `autoLoadEntities: true` and `synchronize: true`. Automatic synchronization can alter schema based on entity metadata and should not be relied on for production schema management. Use a reviewed migration approach before production deployment.
+Authentication configuration includes `JWT_EXPIRES_IN` (default `15m`) and `REFRESH_TOKEN_TTL_DAYS` (default `7`). Refresh tokens are stored as SHA-256 hashes and use session-based rotation and revocation.
+
+Password reset email delivery uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. OTP values are hashed with `OTP_HASH_SECRET`, stored in `password_reset_otps`, expire after five minutes, and are invalidated after successful use or five failed attempts.
+
+The Nest TypeORM configuration uses `autoLoadEntities: true` and currently enables `synchronize: true`. Migration registration and automatic migration execution are commented out in application startup, although the standalone `src/database/data-source.ts` and explicit migration scripts remain available. Synchronization is not production-safe; production deployments require a reviewed migration strategy. The existing reviewed migration upgrades an existing legacy database, and this repository does not yet include a baseline migration for a new empty database.
 
 ## 8. Testing
 
@@ -126,5 +128,5 @@ The supplied archive contains a default app controller unit test and an app e2e 
 
 - Audit service/entity are placeholders.
 - Tag role metadata is not guarded in the current controller.
-- The attachment controller is not listed in `ComplaintAttachmentModule.controllers`, so its declared routes are not registered. Its DTOs also do not establish binary upload handling.
-- The current database setup uses `synchronize: true`.
+- The attachment API stores JPEG, PNG, and WebP files on local disk (maximum 5 MiB) and stores their metadata plus generated storage name in PostgreSQL. `UPLOAD_DIR` selects the local directory; files are not served statically and are streamed through an authenticated attachment route.
+- TypeORM schema synchronization is currently enabled and should be treated as development-only. The application startup has migration registration disabled; production schema changes require a separately reviewed migration workflow.

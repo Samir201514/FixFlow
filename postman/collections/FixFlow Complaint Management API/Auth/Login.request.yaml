@@ -17,17 +17,26 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      // Save the JWT returned by login into the collection and active environment
+      // Save the JWT and refresh token returned by login
       let body = {};
       try { body = pm.response.json(); } catch (e) { /* non-JSON response */ }
-      const token = body.accessToken || body.access_token || body.token || (body.data && (body.data.accessToken || body.data.access_token || body.data.token));
+      const data = body.data || body;
+      const token = data.accessToken || data.access_token || data.token || body.accessToken || body.access_token || body.token;
+      const refreshToken = data.refreshToken || data.refresh_token || body.refreshToken || body.refresh_token;
       if (token) {
         pm.collectionVariables.set('accessToken', token);
         if (pm.environment.name) {
           pm.environment.set('accessToken', token);
         }
       }
-      pm.test('Login succeeded and token saved', function () {
+      if (refreshToken) {
+        pm.collectionVariables.set('refreshToken', refreshToken);
+        if (pm.environment.name) {
+          pm.environment.set('refreshToken', refreshToken);
+        }
+      }
+      pm.test('Login succeeded and tokens saved', function () {
         pm.response.to.have.status(200);
         pm.expect(token, 'access token in response').to.be.a('string').and.not.empty;
+        pm.expect(refreshToken, 'refresh token in response').to.be.a('string').and.not.empty;
       });

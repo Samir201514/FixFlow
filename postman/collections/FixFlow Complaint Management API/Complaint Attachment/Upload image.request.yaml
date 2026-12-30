@@ -1,0 +1,35 @@
+$kind: http-request
+method: POST
+url: "{{baseUrl}}/complaint-attachment/complaint/:complaintId/upload"
+order: 2000
+pathVariables:
+  - key: complaintId
+    value: "{{complaintId}}"
+body:
+  type: formdata
+  content:
+    - key: file
+      type: file
+      src: "{{imagePath}}"
+      description: Choose a local JPEG, PNG, or WebP image up to 5 MiB.
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Upload returns 201 Created', function () {
+        pm.response.to.have.status(201);
+      });
+      const body = pm.response.json();
+      const attachment = body.data || {};
+      pm.test('Response contains an attachment ID', function () {
+        pm.expect(attachment.attachmentId).to.be.a('number');
+      });
+      pm.test('Response contains image metadata', function () {
+        pm.expect(attachment.fileName).to.be.a('string').and.not.empty;
+        pm.expect(attachment.fileUrl).to.be.a('string').and.not.empty;
+        pm.expect(attachment.fileType).to.match(/^image\/(jpeg|png|webp)$/);
+        pm.expect(attachment.fileSize).to.be.a('number');
+      });
+      if (attachment.attachmentId) {
+        pm.collectionVariables.set('attachmentId', attachment.attachmentId);
+      }

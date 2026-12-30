@@ -1,7 +1,17 @@
 $kind: http-request
 method: DELETE
-url: '{{baseUrl}}/complaint-attachment/:id'
-order: 3000
+url: "{{baseUrl}}/complaint-attachment/:id"
+order: 7000
 pathVariables:
   - key: id
-    value: '1'
+    value: "{{attachmentId}}"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Attachment deletion succeeded', function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code === 200) {
+        pm.collectionVariables.unset('attachmentId');
+      }

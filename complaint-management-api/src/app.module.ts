@@ -4,9 +4,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
-import { ComplaintTagModule } from './complaint-tags/complaint-tags.module.js';
 import { ComplaintAttachmentModule } from './complaint-attachment/complaint-attachment.module.js';
-import { AuditModule } from './audit/audit.module.js';
 import { ComplaintHistoryModule } from './complaint-history/complaint-history.module.js';
 import { ComplaintsModule } from './complaints/complaints.module.js';
 import { ComplaintAssignmentModule } from './complaint-assignments/complaint-assignments.module.js';
@@ -30,9 +28,7 @@ import { TagsModule } from './tag/tag.module.js';
     }),
     AuthModule,
     UsersModule,
-    ComplaintTagModule,
     ComplaintAttachmentModule,
-    AuditModule,
     DepartmentsModule,
     StaffProfilesModule,
     TagsModule,
@@ -53,6 +49,9 @@ import { TagsModule } from './tag/tag.module.js';
         password: configService.getOrThrow<string>('DB_PASSWORD'),
         database: configService.getOrThrow<string>('DB_DATABASE'),
         autoLoadEntities: true,
+        // migrations: [DirectComplaintTagManyToMany1798588800000],
+        // migrationsTransactionMode: 'all',
+        // migrationsRun: false,
         synchronize: true,
       }),
     }),

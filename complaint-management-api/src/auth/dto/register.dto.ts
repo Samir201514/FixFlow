@@ -12,7 +12,7 @@ import {
 
 export class RegisterDto {
   @ApiProperty({
-    example: 'ARAFAT RAHMAN SAMI',
+    example: 'ARAFAT RAHMAN SAMIR',
     description: 'Full name of the user',
     minLength: 2,
     maxLength: 100,
@@ -25,7 +25,7 @@ export class RegisterDto {
   name: string;
 
   @ApiProperty({
-    example: 'ars@gmail.com',
+    example: 'arafat.rahman3926@gmail.com',
     description: 'Unique email address of the user',
     maxLength: 150,
   })

@@ -6,7 +6,6 @@ import {
   ParseIntPipe,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FeedbackService } from './feedback.service.js';
@@ -14,16 +13,14 @@ import { CreateFeedbackDto } from './dto/create-feedback.dto.js';
 import { FeedbackQueryDto } from './dto/feedback-query.dto.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
-import { RolesGuard } from '../common/guards/roles.guard.js';
 import { AuditEntity } from '../common/decorators/audit-entity.decorator.js';
 import { Feedback } from './entities/feedback.entity.js';
 import { UserRoles } from '../common/enums/user-roles.enum.js';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 
 @ApiTags('Feedback')
 @ApiBearerAuth()
 @AuditEntity(Feedback, { loadBefore: false })
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller()
 export class FeedbackController {
   constructor(private readonly feedbackService: FeedbackService) {}
@@ -33,7 +30,7 @@ export class FeedbackController {
   create(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: CreateFeedbackDto,
-    @CurrentUser() user: any,
+    @CurrentUser() user: IAuthUser,
   ) {
     return this.feedbackService.create(id, dto, user);
   }
@@ -41,7 +38,7 @@ export class FeedbackController {
   @Get('complaints/:id/feedback')
   findByComplaint(
     @Param('id', ParseIntPipe) id: number,
-    @CurrentUser() user: any,
+    @CurrentUser() user: IAuthUser,
   ) {
     return this.feedbackService.findByComplaint(id, user);
   }

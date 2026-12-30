@@ -2,7 +2,6 @@ import {
   Controller,
   Post,
   Body,
-  UseGuards,
   Patch,
   Delete,
   Param,
@@ -12,8 +11,6 @@ import {
 } from '@nestjs/common';
 import { UsersService } from './users.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
-import { RolesGuard } from '../common/guards/roles.guard.js';
 import { UserRoles } from '../common/enums/user-roles.enum.js';
 import {
   ApiBearerAuth,
@@ -27,7 +24,6 @@ import { UpdateUserDto } from './dto/update-user.dto.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { FindUserDto } from './dto/find-user.dto.js';
 
-@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 @Controller('users')
 export class UsersController {
@@ -86,15 +82,16 @@ export class UsersController {
     status: 409,
     description: 'Cannot change your own role or status',
   })
-  async updateUser(
+  updateUser(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateUserDto,
     @CurrentUser() actor: { userId: number; role: UserRoles },
   ) {
-    return await this.usersService.updateUser(id, dto, actor);
+    return this.usersService.updateUser(id, dto, actor);
   }
 
   @Delete(':id')
+  @Roles(UserRoles.ADMIN)
   @ApiOperation({ summary: 'Deactivate and delete a user' })
   @ApiParam({ name: 'id', type: Number, example: 1 })
   @ApiResponse({ status: 200, description: 'User deleted successfully' })
@@ -106,10 +103,32 @@ export class UsersController {
     status: 409,
     description: 'Cannot delete yourself or a user with active assignments',
   })
-  async removeUser(
+  removeUser(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() actor: { userId: number; role: UserRoles },
   ) {
-    return await this.usersService.removeUser(id, actor);
+    return this.usersService.removeUser(id, actor);
+  }
+
+  @Patch(':id/status')
+  @Roles(UserRoles.ADMIN)
+  @ApiOperation({ summary: 'Activate or deactivate a user account' })
+  @ApiParam({ name: 'id', type: Number, example: 1 })
+  @ApiResponse({
+    status: 200,
+    description: 'Account status updated successfully',
+  })
+  @ApiResponse({ status: 403, description: 'Admin access required' })
+  @ApiResponse({ status: 404, description: 'User not found' })
+  @ApiResponse({
+    status: 409,
+    description: 'Account already has the requested status',
+  })
+  updateUserStatus(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() actor: { userId: number; role: UserRoles },
+  ) {
+    return this.usersService.updateUserStatus(id, dto, actor);
   }
 }
