@@ -29,6 +29,8 @@ import { EmailService } from './email.service.js';
 import { PasswordResetOtp } from './entities/password-reset-otp.entity.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { VerifyResetOtpDto } from './dto/verify-reset-otp.dto.js';
+import { PasswordResetToken } from './entities/password-reset-token.entity.js';
 
 @Injectable()
 export class AuthService {
@@ -435,6 +437,10 @@ export class AuthService {
     return createHmac('sha256', secret).update(otp).digest('hex');
   }
 
+  private hashPasswordResetToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
   private isOtpHashValid(otp: string, storedHash: string): boolean {
     const suppliedHash = Buffer.from(this.hashPasswordResetOtp(otp), 'hex');
     const expectedHash = Buffer.from(storedHash, 'hex');
@@ -542,25 +548,36 @@ export class AuthService {
     return genericResponse;
   }
 
-  async resetPassword(dto: ResetPasswordDto) {
+  async verifyResetOtp(dto: VerifyResetOtpDto) {
     const email = dto.email.trim().toLowerCase();
+    const user = await this.usersService.findByEmail(email);
+
+    if (!user || !user.isActive) {
+      throw new BadRequestException(
+        'Invalid or expired password reset request.',
+      );
+    }
+
     const now = new Date();
 
     const result = await this.dataSource.transaction(async (manager) => {
-      const user = await manager
+      // Lock the user row to prevent concurrent reset operations.
+      const lockedUser = await manager
         .createQueryBuilder(User, 'user')
-        .addSelect('user.password')
-        .where('user.email = :email', { email })
+        .where('user.userId = :userId', { userId: user.userId })
         .setLock('pessimistic_write')
         .getOne();
 
-      if (!user || !user.isActive) {
+      if (!lockedUser || !lockedUser.isActive) {
         return { status: 'INVALID' as const };
       }
 
+      // Find and lock the OTP record.
       const resetOtp = await manager
         .createQueryBuilder(PasswordResetOtp, 'reset_otp')
-        .where('reset_otp.userId = :userId', { userId: user.userId })
+        .where('reset_otp.userId = :userId', {
+          userId: lockedUser.userId,
+        })
         .setLock('pessimistic_write')
         .getOne();
 
@@ -568,6 +585,7 @@ export class AuthService {
         return { status: 'INVALID' as const };
       }
 
+      // Check OTP expiration.
       if (resetOtp.expiresAt <= now) {
         resetOtp.usedAt = now;
         await manager.save(PasswordResetOtp, resetOtp);
@@ -575,6 +593,7 @@ export class AuthService {
         return { status: 'EXPIRED' as const };
       }
 
+      // Check maximum attempts.
       if (resetOtp.attempts >= 5) {
         resetOtp.usedAt = now;
         await manager.save(PasswordResetOtp, resetOtp);
@@ -582,6 +601,7 @@ export class AuthService {
         return { status: 'ATTEMPTS_EXCEEDED' as const };
       }
 
+      // Validate the submitted OTP.
       if (!this.isOtpHashValid(dto.otp, resetOtp.otpHash)) {
         resetOtp.attempts += 1;
 
@@ -597,51 +617,57 @@ export class AuthService {
         };
       }
 
-      const isSamePassword = await bcrypt.compare(
-        dto.newPassword,
-        user.password,
-      );
+      // Generate a secure password-reset token.
+      const resetToken = randomBytes(32).toString('hex');
+      const tokenHash = this.hashPasswordResetToken(resetToken);
 
-      if (isSamePassword) {
-        return { status: 'SAME_PASSWORD' as const };
+      // Reset token expires after 5 minutes.
+      const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
+
+      // Find the existing reset-token record.
+      let passwordResetToken = await manager
+        .createQueryBuilder(PasswordResetToken, 'reset_token')
+        .where('reset_token.userId = :userId', {
+          userId: lockedUser.userId,
+        })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!passwordResetToken) {
+        passwordResetToken = manager.create(PasswordResetToken, {
+          userId: lockedUser.userId,
+          tokenHash,
+          expiresAt,
+          usedAt: null,
+        });
+      } else {
+        passwordResetToken.tokenHash = tokenHash;
+        passwordResetToken.expiresAt = expiresAt;
+        passwordResetToken.usedAt = null;
       }
 
-      if (dto.newPassword !== dto.confirmNewPassword) {
-        throw new BadRequestException(
-          'New password and confirm password do not match.',
-        );
-      }
+      await manager.save(PasswordResetToken, passwordResetToken);
 
-      const passwordHash = await bcrypt.hash(
-        dto.newPassword,
-        this.configService.getOrThrow<number>('BCRYPT_ROUNDS'),
-      );
-
-      await manager.update(
-        User,
-        { userId: user.userId },
-        { password: passwordHash },
-      );
-
+      // Consume the OTP so it cannot be reused.
       resetOtp.usedAt = now;
       await manager.save(PasswordResetOtp, resetOtp);
 
-      await manager
-        .createQueryBuilder()
-        .update(RefreshToken)
-        .set({ revokedAt: now })
-        .where('"userId" = :userId', { userId: user.userId })
-        .andWhere('"revokedAt" IS NULL')
-        .execute();
-
-      return { status: 'SUCCESS' as const };
+      return {
+        status: 'SUCCESS' as const,
+        resetToken,
+      };
     });
 
+    // Handle the transaction result.
     switch (result.status) {
       case 'SUCCESS':
         return {
           message:
-            'Password reset successful. Please log in again with your new password.',
+            'OTP verified successfully. You can now reset your password.',
+          data: {
+            resetToken: result.resetToken,
+            expiresIn: 300,
+          },
         };
 
       case 'INVALID_OTP':
@@ -661,6 +687,103 @@ export class AuthService {
           'Too many incorrect attempts. Request a new OTP.',
         );
 
+      default:
+        throw new BadRequestException(
+          'Invalid or expired password reset request.',
+        );
+    }
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    if (dto.newPassword !== dto.confirmNewPassword) {
+      throw new BadRequestException(
+        'New password and confirm password do not match.',
+      );
+    }
+
+    const tokenHash = this.hashPasswordResetToken(dto.resetToken);
+    const now = new Date();
+
+    const result = await this.dataSource.transaction(async (manager) => {
+      // Find and lock the reset token and its associated user.
+      const resetToken = await manager
+        .createQueryBuilder(PasswordResetToken, 'reset_token')
+        .innerJoinAndSelect('reset_token.user', 'u')
+        .addSelect('u.password')
+        .where('reset_token.tokenHash = :tokenHash', { tokenHash })
+        .setLock('pessimistic_write', undefined, ['reset_token', 'u'])
+        .getOne();
+
+      if (!resetToken || resetToken.usedAt) {
+        return { status: 'INVALID' as const };
+      }
+
+      // Check reset-token expiration.
+      if (resetToken.expiresAt <= now) {
+        resetToken.usedAt = now;
+        await manager.save(PasswordResetToken, resetToken);
+
+        return { status: 'EXPIRED' as const };
+      }
+
+      const user = resetToken.user;
+
+      if (!user.isActive) {
+        return { status: 'INVALID' as const };
+      }
+
+      // Prevent resetting to the existing password.
+      const isSamePassword = await bcrypt.compare(
+        dto.newPassword,
+        user.password,
+      );
+
+      if (isSamePassword) {
+        return { status: 'SAME_PASSWORD' as const };
+      }
+
+      // Hash the new password.
+      const passwordHash = await bcrypt.hash(
+        dto.newPassword,
+        this.configService.getOrThrow<number>('BCRYPT_ROUNDS'),
+      );
+
+      // Update the user's password.
+      await manager.update(
+        User,
+        { userId: user.userId },
+        { password: passwordHash },
+      );
+
+      // Immediately consume the reset token.
+      resetToken.usedAt = now;
+      await manager.save(PasswordResetToken, resetToken);
+
+      // Revoke all active refresh-token sessions.
+      await manager
+        .createQueryBuilder()
+        .update(RefreshToken)
+        .set({ revokedAt: now })
+        .where('"userId" = :userId', { userId: user.userId })
+        .andWhere('"revokedAt" IS NULL')
+        .execute();
+
+      return { status: 'SUCCESS' as const };
+    });
+
+    // Handle transaction result.
+    switch (result.status) {
+      case 'SUCCESS':
+        return {
+          message:
+            'Password reset successful. Please log in again with your new password.',
+        };
+
+      case 'EXPIRED':
+        throw new BadRequestException(
+          'Password reset token has expired. Please request a new OTP.',
+        );
+
       case 'SAME_PASSWORD':
         throw new BadRequestException(
           'New password must be different from your current password.',
@@ -668,7 +791,7 @@ export class AuthService {
 
       default:
         throw new BadRequestException(
-          'Invalid or expired password reset request.',
+          'Invalid or expired password reset token.',
         );
     }
   }

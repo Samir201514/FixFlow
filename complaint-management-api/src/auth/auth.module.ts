@@ -14,6 +14,7 @@ import { RefreshToken } from './entities/refresh-token.entity.js';
 import { EmailService } from './email.service.js';
 import { PasswordResetOtp } from './entities/password-reset-otp.entity.js';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { PasswordResetToken } from './entities/password-reset-token.entity.js';
 
 @Module({
   imports: [
@@ -32,7 +33,11 @@ import { ThrottlerModule } from '@nestjs/throttler';
           detail.timeToExpire / 1000,
         )} seconds.`,
     }),
-    TypeOrmModule.forFeature([RefreshToken, PasswordResetOtp]),
+    TypeOrmModule.forFeature([
+      RefreshToken,
+      PasswordResetOtp,
+      PasswordResetToken,
+    ]),
     JwtModule.registerAsync({
       global: true,
       imports: [ConfigModule],

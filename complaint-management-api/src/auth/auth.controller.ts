@@ -22,6 +22,7 @@ import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { VerifyResetOtpDto } from './dto/verify-reset-otp.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -161,16 +162,32 @@ export class AuthController {
   }
 
   @Public()
+  @Post('verify-reset-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify password reset OTP and issue reset token' })
+  @ApiResponse({
+    status: 200,
+    description: 'OTP verified and password reset token issued',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid or expired OTP',
+  })
+  verifyResetOtp(@Body() dto: VerifyResetOtpDto) {
+    return this.authService.verifyResetOtp(dto);
+  }
+
+  @Public()
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reset password using email and OTP' })
+  @ApiOperation({ summary: 'Reset password using a verified reset token' })
   @ApiResponse({
     status: 200,
     description: 'Password reset successful',
   })
   @ApiResponse({
     status: 400,
-    description: 'Invalid or expired OTP or invalid new password',
+    description: 'Invalid or expired reset token or invalid new password',
   })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
