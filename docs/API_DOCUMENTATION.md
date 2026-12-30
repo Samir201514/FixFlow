@@ -51,8 +51,11 @@ The examples show the response structure; actual payloads depend on the endpoint
 | POST | `/auth/logout-all` | JWT | Revoke all refresh-token sessions for the authenticated user |
 | GET | `/auth/sessions` | JWT | List active login sessions |
 | DELETE | `/auth/sessions/:sessionId` | JWT | Revoke one active login session |
+| POST | `/auth/change-password` | JWT | Change the authenticated user's password and revoke all refresh-token sessions |
 
 `/auth/refresh` is `@Public()` and validates, rotates, and checks reuse/revocation of the refresh token in the request body. The logout and session routes require the normal JWT access token. `RefreshTokenDto` requires a non-empty `refreshToken` string.
+
+`POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. A client must authenticate again after changing the password.
 
 ## 4. Users
 

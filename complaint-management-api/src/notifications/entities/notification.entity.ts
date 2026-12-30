@@ -21,7 +21,7 @@ export class Notification {
   @Column({ name: 'user_id' })
   userId: number;
 
-  @Column({ name: 'complaint_id', nullable: true })
+  @Column({ name: 'complaint_id', type: 'integer', nullable: true })
   complaintId: number | null;
 
   @Column({ type: 'enum', enum: NotificationType })

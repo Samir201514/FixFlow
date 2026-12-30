@@ -17,6 +17,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 import { Public } from '../common/decorators/public.decorator.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -53,7 +54,9 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Rotate refresh token and issue a new access token' })
+  @ApiOperation({
+    summary: 'Rotate refresh token and issue a new access token',
+  })
   @ApiResponse({ status: 200, description: 'Token refreshed successfully' })
   @ApiResponse({ status: 401, description: 'Invalid or expired refresh token' })
   refresh(
@@ -102,5 +105,31 @@ export class AuthController {
     @CurrentUser() user: IAuthUser,
   ) {
     return this.authService.revokeSession(user.userId, sessionId);
+  }
+
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Change the authenticated user password' })
+  @ApiResponse({
+    status: 200,
+    description: 'Password changed successfully',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'New password is identical to current password',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Current password is incorrect',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Account is deactivated',
+  })
+  changePassword(
+    @Body() dto: ChangePasswordDto,
+    @CurrentUser() user: IAuthUser,
+  ) {
+    return this.authService.changePassword(user.userId, dto);
   }
 }

@@ -109,7 +109,7 @@ Configuration is loaded from `.env` by `ConfigModule`. `.env.example` and `src/c
 
 Authentication configuration includes `JWT_EXPIRES_IN` (default `15m`) and `REFRESH_TOKEN_TTL_DAYS` (default `7`). Refresh tokens are stored as SHA-256 hashes and use session-based rotation and revocation.
 
-The Nest TypeORM configuration uses `autoLoadEntities: true` and `synchronize: false`. The standalone `src/database/data-source.ts` registers the reviewed SQL migration for the TypeORM CLI. Migration scripts build the project and run only when explicitly invoked; application startup does not execute migrations. The current migration upgrades an existing legacy database; this repository does not yet include a baseline migration for a new empty database.
+The Nest TypeORM configuration uses `autoLoadEntities: true` and currently enables `synchronize: true`. Migration registration and automatic migration execution are commented out in application startup, although the standalone `src/database/data-source.ts` and explicit migration scripts remain available. Synchronization is not production-safe; production deployments require a reviewed migration strategy. The existing reviewed migration upgrades an existing legacy database, and this repository does not yet include a baseline migration for a new empty database.
 
 ## 8. Testing
 
@@ -127,4 +127,4 @@ The supplied archive contains a default app controller unit test and an app e2e 
 - Audit service/entity are placeholders.
 - Tag role metadata is not guarded in the current controller.
 - The attachment API stores JPEG, PNG, and WebP files on local disk (maximum 5 MiB) and stores their metadata plus generated storage name in PostgreSQL. `UPLOAD_DIR` selects the local directory; files are not served statically and are streamed through an authenticated attachment route.
-- TypeORM schema synchronization is disabled. The complaint-tag migration is registered for manual use and must be applied before starting the refactored application against an existing legacy database; migrations are not run automatically.
+- TypeORM schema synchronization is currently enabled and should be treated as development-only. The application startup has migration registration disabled; production schema changes require a separately reviewed migration workflow.

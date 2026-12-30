@@ -201,7 +201,9 @@ MAX_FILE_SIZE=5242880
 
 ### Database migrations
 
-TypeORM schema synchronization is disabled. For an existing database created with the legacy complaint-tag schema, inspect the pending migration and apply it manually before starting this version:
+The current application enables TypeORM schema synchronization. This setting is appropriate only for local/development use and is not a production-safe migration strategy. Migration registration and automatic migration execution are disabled in application startup.
+
+For an existing database created with the legacy complaint-tag schema, a standalone reviewed migration remains available for manual use:
 
 ```powershell
 npm run migration:show
@@ -217,6 +219,8 @@ The repository does not yet include a baseline migration for an empty database. 
 Use the existing [Complaint Attachment requests](./postman/collections/FixFlow%20Complaint%20Management%20API/Complaint%20Attachment/) in the FixFlow Postman collection. Configure its `baseUrl`, `accessToken`, `complaintId`, and `imagePath` variables. For **Upload image**, set the `file` form-data field to type **File** and select a local `.jpg`, `.jpeg`, `.png`, or `.webp` image (maximum 5 MiB). Do not set the multipart `Content-Type` header manually. Then run **List attachments**, **Get attachment**, **Get attachment image**, and **Delete attachment**. **Upload without file** demonstrates the expected 400 response.
 
 Local disk storage is intended for development or a single server with persistent storage. Back up the `UPLOAD_DIR` directory and use a shared persistent mount if multiple API instances must access the same image files.
+
+The Postman collection also includes **Auth > Change password** for updating the authenticated user's password. The request expects `currentPassword` and `newPassword`; a successful response revokes all refresh-token sessions, so the user must log in again to obtain a new refresh token.
 
 ### 6. Run the Application
 

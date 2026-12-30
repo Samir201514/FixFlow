@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   UnauthorizedException,
@@ -15,6 +16,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { User } from '../users/entities/user.entity.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 
 @Injectable()
 export class AuthService {
@@ -297,5 +299,62 @@ export class AuthService {
     return {
       message: 'Session revoked successfully',
     };
+  }
+
+  async changePassword(userId: number, dto: ChangePasswordDto) {
+    await this.dataSource.transaction(async (manager) => {
+      const user = await manager
+        .createQueryBuilder(User, 'user')
+        .addSelect('user.password')
+        .where('user.userId = :userId', { userId })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!user) {
+        throw new UnauthorizedException('User account not found');
+      }
+
+      if (!user.isActive) {
+        throw new ForbiddenException('Your account is deactivated');
+      }
+
+      const isCurrentPasswordValid = await bcrypt.compare(
+        dto.currentPassword,
+        user.password,
+      );
+
+      if (!isCurrentPasswordValid) {
+        throw new UnauthorizedException('Current password is incorrect');
+      }
+
+      const isSamePassword = await bcrypt.compare(
+        dto.newPassword,
+        user.password,
+      );
+
+      if (isSamePassword) {
+        throw new BadRequestException(
+          'New password must be different from current password',
+        );
+      }
+
+      const hashedPassword = await bcrypt.hash(
+        dto.newPassword,
+        this.configService.getOrThrow<number>('BCRYPT_ROUNDS'),
+      );
+
+      await manager.update(User, { userId }, { password: hashedPassword });
+
+      // Revoke all refresh-token sessions.
+      await manager
+        .createQueryBuilder()
+        .update(RefreshToken)
+        .set({ revokedAt: new Date() })
+        .where('"userId" = :userId', { userId })
+        .andWhere('"revokedAt" IS NULL')
+        .execute();
+    });
+
+    return null;
   }
 }

@@ -88,6 +88,7 @@ These observations apply to the supplied ZIP snapshot:
 3. User update/delete endpoints have no `@Roles()` metadata in the controller; service methods receive the actor and must enforce the intended policy.
 4. The attachment API requires JWT authentication. Upload and read operations use the existing complaint access rules: reporter, ADMIN, or STAFF with an `ACTIVE` or `ACCEPTED` assignment. Rejected, reassigned, and completed assignments do not grant current access. Update/delete operations also require the actor to pass the complaint access check first; after that, only the uploader, complaint reporter, or ADMIN may manage the attachment. Assigned staff cannot manage another user's attachment. Metadata-only attachment creation remains available. Uploaded-image records allow display-name changes, but their generated image URL and detected MIME type are immutable. Metadata-only URLs may be HTTP(S) URLs or relative paths and are never fetched by the backend.
 5. The global validation pipe rejects non-whitelisted DTO properties. Preserve this behavior when adding endpoints.
+6. Authenticated users can change their own password through `/auth/change-password`. The current password must match, the new password must satisfy the DTO's complexity and length rules, and it must differ from the current password. A successful password change revokes all refresh-token sessions owned by that user.
 
 ## 7. Rules for future changes
 

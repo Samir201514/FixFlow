@@ -13,7 +13,7 @@ Required database variables in the supplied `.env.example` / validation schema:
 - `DB_PASSWORD`
 - `DB_DATABASE`
 
-The current application uses `autoLoadEntities: true` and `synchronize: false`. A standalone TypeORM DataSource and explicit `migration:show`, `migration:run`, and `migration:revert` scripts are configured. Migrations are not run automatically.
+The current application uses `autoLoadEntities: true` and `synchronize: true`. A standalone TypeORM DataSource and explicit `migration:show`, `migration:run`, and `migration:revert` scripts are configured, but migration registration and automatic migration execution are disabled in the application startup shown in this snapshot. Schema synchronization is suitable only for local/development use and is not a production-safe migration strategy.
 
 ## 2. Main entities
 
@@ -40,7 +40,7 @@ The following entities are present in the source snapshot.
 
 `complaint_attachments` stores `complaintId`, `uploader_id`, the original `fileName`, `fileUrl`, nullable `fileType`, nullable `stored_file_name`, nullable `fileSize`, and `uploadedAt`. The stored filename is a server-generated UUID, not a path. Metadata-only records continue to use null for `stored_file_name` and `fileSize`; uploaded images store their actual MIME type and byte size. The binary file remains on local disk, not in PostgreSQL. Deleting a complaint cascades to its attachment rows. Deleting an uploader is restricted while their attachment rows exist.
 
-Indexes cover `complaintId` and `uploaderId` so complaint and uploader filtered reads can be queried efficiently. TypeORM synchronization is disabled, so it will not create or alter these attachment columns. The reviewed migration in this change covers the complaint-tag relationship only; deployments must ensure the attachment columns and indexes already exist or apply a separately reviewed migration. Local files are not managed by a database migration.
+Indexes cover `complaintId` and `uploaderId` so complaint and uploader filtered reads can be queried efficiently. The current application has TypeORM synchronization enabled, while migration registration is commented out in startup. Deployments must still use a separately reviewed migration strategy for production; do not rely on synchronization for schema changes. Local files are not managed by a database migration.
 
 ## 3. Relationship overview
 
@@ -116,6 +116,6 @@ The canonical enum definitions are in `src/common/enums/`, `src/complaints/enums
 
 - The audit entity is currently `export class Audit {}` and does not define a TypeORM `@Entity` or columns.
 - The legacy `complaint_tags` schema used an association-row ID and copied `tagName`; the live migration source table must match that reviewed shape.
-- `synchronize: false` is configured in `src/app.module.ts`; apply the migration explicitly before starting the refactored application against an existing legacy database.
+- `synchronize: true` is currently configured in `src/app.module.ts`; migration registration is commented out in the same startup configuration. This is a development-oriented setting and should be replaced with a controlled migration workflow for production.
 - This document describes entity metadata, not a live database inspection. Actual deployed schema may differ.
 - This repository has no baseline migration for creating all tables in a new empty database; the added migration upgrades an existing legacy schema only.

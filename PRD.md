@@ -79,6 +79,8 @@ See `docs/ARCHITECTURE.md` for the current technical design and `docs/DATABASE.m
 
 The controllers expose endpoints for authentication, users, complaints, assignments, departments, staff profiles, categories, tags, notifications, feedback, and complaint attachments. Complaint tags are catalog associations selected during complaint creation; separate complaint-tag routes are not exposed. Attachment support includes authenticated metadata operations and local image uploads for JPEG, PNG, and WebP (up to 5 MiB); the audit controller exposes CRUD-shaped routes, but its service and entity are scaffolds rather than a functioning persistent audit implementation.
 
+The implemented authentication workflow includes login, refresh-token rotation, logout, session listing/revocation, and authenticated password changes that revoke all refresh-token sessions for the user.
+
 The route inventory and declared controller-level access rules are maintained in `docs/API_DOCUMENTATION.md`.
 
 ## 8. Non-functional and security expectations
@@ -97,7 +99,7 @@ These are requirements and review expectations; they should not be read as confi
 
 The following are directly observable in the supplied archive:
 
-1. TypeORM synchronization is disabled and explicit migration commands are configured. The repository has an upgrade migration for the legacy complaint-tag table but does not yet contain a baseline migration for a new empty database.
+1. TypeORM synchronization is currently enabled in application startup, while migration registration is disabled. This is a development-oriented configuration, not a production-safe migration strategy. The repository has a manual upgrade migration for the legacy complaint-tag table but does not yet contain a baseline migration for a new empty database.
 2. `src/audit/entities/audit.entity.ts` exports an empty class, and `src/audit/audit.service.ts` returns placeholder strings. The audit CRUD routes are not a completed persistent audit feature.
 3. `src/tag/tag.controller.ts` has `@Roles()` metadata but does not apply `JwtAuthGuard` or `RolesGuard` at controller level. Metadata alone does not enforce the declared roles.
 4. Complaint images are stored on local disk, so multiple application instances do not share files unless they use a shared mounted upload directory. There is no cloud object-storage integration or automatic cleanup for files orphaned by external filesystem changes.
