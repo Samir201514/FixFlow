@@ -4,10 +4,8 @@ variables:
   baseUrl: http://localhost:3000
   accessToken: ""
   refreshToken: ""
-  resetEmail: ars@gmail.com
   resetOtp: ""
   resetToken: ""
-  sessionId: ""
 auth:
   type: bearer
   credentials:

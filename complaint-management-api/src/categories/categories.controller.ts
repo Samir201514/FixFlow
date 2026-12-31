@@ -30,8 +30,8 @@ export class CategoriesController {
 
   @Post()
   @Roles(UserRoles.ADMIN)
-  create(@Body() dto: CreateCategoryDto) {
-    return this.categoriesService.create(dto);
+  create(@Body() dto: CreateCategoryDto, @CurrentUser() actor: IAuthUser) {
+    return this.categoriesService.create(dto, actor);
   }
 
   @Get()
@@ -52,13 +52,17 @@ export class CategoriesController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateCategoryDto,
+    @CurrentUser() actor: IAuthUser,
   ) {
-    return this.categoriesService.update(id, dto);
+    return this.categoriesService.update(id, dto, actor);
   }
 
   @Delete(':id')
   @Roles(UserRoles.ADMIN)
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.categoriesService.remove(id);
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: IAuthUser,
+  ) {
+    return this.categoriesService.remove(id, actor);
   }
 }

@@ -9,6 +9,7 @@ import { ComplaintAssignmentService } from './complaint-assignments.service.js';
 import { AssignmentStatus } from '../common/enums/assignment-status.enum.js';
 import { ComplaintStatus } from '../common/enums/complaint-status.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
 
 describe('ComplaintAssignmentService', () => {
   let service: ComplaintAssignmentService;
@@ -17,6 +18,7 @@ describe('ComplaintAssignmentService', () => {
   let dataSource: any;
   let historyService: any;
   let notificationsService: any;
+  let auditService: any;
   let qr: any;
 
   const adminUser: any = {
@@ -65,12 +67,18 @@ describe('ComplaintAssignmentService', () => {
       createMany: vi.fn().mockResolvedValue([]),
     };
 
+    auditService = {
+      record: vi.fn().mockResolvedValue({}),
+      recordSafe: vi.fn().mockResolvedValue(undefined),
+    };
+
     service = new ComplaintAssignmentService(
       assignmentRepo,
       staffRepo,
       dataSource,
       historyService,
       notificationsService,
+      auditService,
     );
   });
 
@@ -263,6 +271,82 @@ describe('ComplaintAssignmentService', () => {
   });
 
   describe('progress & resolve', () => {
+    it('should record ASSIGNMENT_PROGRESS_UPDATED for successful progress', async () => {
+      const assignment: any = {
+        assignmentId: 10,
+        complaintId: 101,
+        staffProfileId: 2,
+        assignedById: 1,
+        status: AssignmentStatus.ACCEPTED,
+      };
+      const complaint: any = {
+        complaintId: 101,
+        trackingCode: 'CMP-101',
+        reporterId: 50,
+        status: ComplaintStatus.IN_PROGRESS,
+      };
+
+      qr.manager.findOne
+        .mockResolvedValueOnce(assignment)
+        .mockResolvedValueOnce(complaint)
+        .mockResolvedValueOnce(assignment)
+        .mockResolvedValueOnce({ staffProfileId: 2, userId: 20 });
+
+      await service.progress(
+        10,
+        { remarks: 'Replacement cable ordered' },
+        staffUser,
+      );
+
+      expect(historyService.record).toHaveBeenCalledOnce();
+      expect(notificationsService.createMany).toHaveBeenCalledOnce();
+      expect(auditService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: AuditCategory.ASSIGNMENT,
+          action: 'ASSIGNMENT_PROGRESS_UPDATED',
+          actorId: 20,
+          actorRole: Role.STAFF,
+          targetType: 'ComplaintAssignment',
+          targetId: 10,
+          metadata: {
+            complaintId: 101,
+            remarksLength: 'Replacement cable ordered'.length,
+          },
+        }),
+        qr.manager,
+      );
+      expect(qr.commitTransaction).toHaveBeenCalledOnce();
+    });
+
+    it('should not record progress audit when assignment is not accepted', async () => {
+      const assignment: any = {
+        assignmentId: 10,
+        complaintId: 101,
+        staffProfileId: 2,
+        status: AssignmentStatus.ACTIVE,
+      };
+      const complaint: any = {
+        complaintId: 101,
+        trackingCode: 'CMP-101',
+        reporterId: 50,
+        status: ComplaintStatus.ASSIGNED,
+      };
+
+      qr.manager.findOne
+        .mockResolvedValueOnce(assignment)
+        .mockResolvedValueOnce(complaint)
+        .mockResolvedValueOnce(assignment)
+        .mockResolvedValueOnce({ staffProfileId: 2, userId: 20 });
+
+      await expect(
+        service.progress(10, { remarks: 'Work started' }, staffUser),
+      ).rejects.toThrow(ConflictException);
+
+      expect(auditService.record).not.toHaveBeenCalled();
+      expect(qr.rollbackTransaction).toHaveBeenCalledOnce();
+      expect(qr.commitTransaction).not.toHaveBeenCalled();
+    });
+
     it('should resolve an ACCEPTED assignment and mark complaint as RESOLVED', async () => {
       const assignment: any = {
         assignmentId: 10,

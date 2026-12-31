@@ -18,6 +18,7 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware.js';
 import { DepartmentsModule } from './department/department.module.js';
 import { StaffProfilesModule } from './staff-profile/staff-profile.module.js';
 import { TagsModule } from './tag/tag.module.js';
+import { AuditModule } from './audit/audit.module.js';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { TagsModule } from './tag/tag.module.js';
       envFilePath: '.env',
       validationSchema: envValidationSchema,
     }),
+    AuditModule,
     AuthModule,
     UsersModule,
     ComplaintAttachmentModule,

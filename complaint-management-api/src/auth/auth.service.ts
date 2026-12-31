@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -31,6 +32,8 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { VerifyResetOtpDto } from './dto/verify-reset-otp.dto.js';
 import { PasswordResetToken } from './entities/password-reset-token.entity.js';
+import { AuditService } from '../audit/audit.service.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
 
 @Injectable()
 export class AuthService {
@@ -40,13 +43,23 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
     private readonly emailService: EmailService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async register(dto: RegisterDto) {
-    return this.usersService.createUser({
+    const result = await this.usersService.createUser({
       ...dto,
       role: UserRoles.USER,
     });
+    await this.auditService?.recordSafe({
+      category: AuditCategory.AUTH,
+      action: 'USER_REGISTERED',
+      actorId: result.data.userId,
+      actorRole: result.data.role,
+      targetType: 'User',
+      targetId: result.data.userId,
+    });
+    return result;
   }
 
   async login(dto: LoginDto, userAgent: string | null) {
@@ -111,10 +124,22 @@ export class AuthService {
     });
 
     if (result.status === 'INVALID') {
+      await this.auditService?.recordSafe({
+        category: AuditCategory.AUTH,
+        action: 'USER_LOGIN_FAILED',
+        targetType: 'User',
+        metadata: { email: dto.email.trim().toLowerCase() },
+      });
       throw new UnauthorizedException('Invalid credentials');
     }
 
     if (result.status === 'INACTIVE') {
+      await this.auditService?.recordSafe({
+        category: AuditCategory.AUTH,
+        action: 'USER_LOGIN_BLOCKED_INACTIVE',
+        targetType: 'User',
+        metadata: { email: dto.email.trim().toLowerCase() },
+      });
       throw new ForbiddenException('Your account is deactivated');
     }
 
@@ -143,6 +168,16 @@ export class AuthService {
     const refreshToken = await this.dataSource.transaction((manager) =>
       this.createRefreshToken(user, sessionId, userAgent, manager),
     );
+
+    await this.auditService?.recordSafe({
+      category: AuditCategory.AUTH,
+      action: 'USER_LOGIN',
+      actorId: user.userId,
+      actorRole: user.role,
+      targetType: 'User',
+      targetId: user.userId,
+      metadata: { sessionId },
+    });
 
     return {
       message: 'Login Successful',
@@ -307,6 +342,14 @@ export class AuthService {
         .execute();
     });
 
+    await this.auditService?.recordSafe({
+      category: AuditCategory.AUTH,
+      action: 'USER_LOGOUT',
+      actorId: userId,
+      targetType: 'User',
+      targetId: userId,
+    });
+
     return {
       message: 'Logout successful',
     };
@@ -322,6 +365,14 @@ export class AuthService {
       .where('"userId" = :userId', { userId })
       .andWhere('"revokedAt" IS NULL')
       .execute();
+
+    await this.auditService?.recordSafe({
+      category: AuditCategory.AUTH,
+      action: 'USER_LOGOUT_ALL',
+      actorId: userId,
+      targetType: 'User',
+      targetId: userId,
+    });
 
     return {
       message: 'Logged out from all devices successfully',
@@ -365,6 +416,15 @@ export class AuthService {
     if (result.affected === 0) {
       throw new UnauthorizedException('Session not found or already revoked');
     }
+
+    await this.auditService?.recordSafe({
+      category: AuditCategory.AUTH,
+      action: 'SESSION_REVOKED',
+      actorId: userId,
+      targetType: 'User',
+      targetId: userId,
+      metadata: { sessionId },
+    });
 
     return {
       message: 'Session revoked successfully',
@@ -423,6 +483,14 @@ export class AuthService {
         .where('"userId" = :userId', { userId })
         .andWhere('"revokedAt" IS NULL')
         .execute();
+    });
+
+    await this.auditService?.recordSafe({
+      category: AuditCategory.AUTH,
+      action: 'PASSWORD_CHANGED',
+      actorId: userId,
+      targetType: 'User',
+      targetId: userId,
     });
 
     return { message: 'Your Password Has Changed Successfully.' };
@@ -768,12 +836,20 @@ export class AuthService {
         .andWhere('"revokedAt" IS NULL')
         .execute();
 
-      return { status: 'SUCCESS' as const };
+      return { status: 'SUCCESS' as const, userId: user.userId, role: user.role };
     });
 
     // Handle transaction result.
     switch (result.status) {
       case 'SUCCESS':
+        await this.auditService?.recordSafe({
+          category: AuditCategory.AUTH,
+          action: 'PASSWORD_RESET',
+          actorId: result.userId,
+          actorRole: result.role,
+          targetType: 'User',
+          targetId: result.userId,
+        });
         return {
           message:
             'Password reset successful. Please log in again with your new password.',

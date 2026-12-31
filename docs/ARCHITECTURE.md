@@ -82,7 +82,7 @@ The middleware sequence registered in `AppModule` is `RequestIdMiddleware` follo
 | Staff profiles | Staff-to-department profile records |
 | Notifications | User notification listing and read state |
 | Feedback | Complaint feedback |
-| Audit | Present as a module/controller scaffold under `src/audit/`, unregistered from `AppModule` so unfinished endpoints are not exposed; persistent audit behavior is not implemented |
+| Audit | Implemented under `src/audit/` as a `@Global()` module (`AuditModule`) registered in `AppModule`, providing `AuditService` and admin-only read endpoints (`GET /audit`, `GET /audit/:id`) |
 
 ## 5. Authentication and authorization
 
@@ -130,7 +130,8 @@ The supplied archive contains a default app controller unit test and an app e2e 
 
 ## 9. Architecture limitations to keep visible
 
-- Audit service/entity are placeholders.
-- Tag role metadata is not guarded in the current controller.
+- `AuditModule` records structured audit events (`AUTH`, `USER`, `COMPLAINT`, `ASSIGNMENT`, `ADMIN`) with sensitive-key sanitization. Auth, user, complaint, assignment, tag, category, and attachment workflows record important mutations through `AuditService`; ordinary public registration remains distinct from administrator user creation.
+- `TagsController` enforces `@Roles(UserRoles.ADMIN)` on `POST`, `PATCH`, and `DELETE` via the global `JwtAuthGuard` and `RolesGuard`.
+- `HttpExceptionFilter` maps `HttpException`, `MulterError` (`LIMIT_FILE_SIZE` -> `413`, others -> `400`), and TypeORM `QueryFailedError` (`23505` -> `409`, `23503`/`22P02`/`23502` -> `400`) without leaking internal SQL or stack traces.
 - The attachment API stores JPEG, PNG, and WebP files on local disk (maximum 5 MiB) and stores their metadata plus generated storage name in PostgreSQL. `UPLOAD_DIR` selects the local directory; files are not served statically and are streamed through an authenticated attachment route.
 - TypeORM schema synchronization is currently enabled and should be treated as development-only. The application startup has migration registration disabled; production schema changes require a separately reviewed migration workflow.

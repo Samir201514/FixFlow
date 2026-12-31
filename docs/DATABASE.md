@@ -36,7 +36,7 @@ The following entities are present in the source snapshot.
 | Tag | Tag catalogue | Many-to-many relationship with Complaints |
 | Notification | User notification and read state | Belongs to User; optionally references Complaint |
 | Feedback | Feedback for a complaint | One-to-one Complaint relationship |
-| Audit | Intended audit record | Empty class in this snapshot; no mapped table fields are defined |
+| Audit (`audit_logs`) | Persistent audit event log | Stores `auditId`, `category` (`AuditCategory`), `action`, `actorId`, `actorRole`, `targetType`, `targetId`, `metadata` (`jsonb`), and `createdAt` |
 
 ### Complaint attachment persistence
 
@@ -118,8 +118,11 @@ The canonical enum definitions are in `src/common/enums/`, `src/complaints/enums
 
 ## 6. Schema limitations and verification
 
-- The audit entity is currently `export class Audit {}` and does not define a TypeORM `@Entity` or columns.
+- `AuditLog` (`audit_logs`) defines `@Entity('audit_logs')` with indexes on `(category, createdAt)`, `(actorId, createdAt)`, and `(targetType, targetId)`.
 - The legacy `complaint_tags` schema used an association-row ID and copied `tagName`; the live migration source table must match that reviewed shape.
-- `synchronize: true` is currently configured in `src/app.module.ts`; migration registration is commented out in the same startup configuration. This is a development-oriented setting and should be replaced with a controlled migration workflow for production.
+- `synchronize: true` is currently configured in `src/app.module.ts`. The standalone TypeORM DataSource contains explicit migrations, but application startup does not enable migration execution. The synchronization setting remains development-oriented and must be replaced with a controlled migration workflow for production.
 - This document describes entity metadata, not a live database inspection. Actual deployed schema may differ.
 - This repository has no baseline migration for creating all tables in a new empty database; the added migration upgrades an existing legacy schema only.
+- The standalone DataSource registers `1798588800000-DirectComplaintTagManyToMany` and `1800000000000-CreateAuditLogs`.
+- `1800000000000-CreateAuditLogs` creates the `audit_logs` table, `audit_logs_category_enum`, and audit indexes. It must be run against databases that do not already have this table before production deployment.
+- The Audit migration adopts an existing matching table and enum without recreating or deleting data. If only the enum exists, it creates the table using the existing enum. If the table exists without the enum, or if the table/enum schema differs from the entity, it fails with an actionable error and makes no data-destructive changes.

@@ -61,7 +61,7 @@ The examples show the response structure; actual payloads depend on the endpoint
 
 `POST /auth/login` is limited to five requests per IP address per 60 seconds. Separately, five incorrect password attempts within a 15-minute window lock the account for 15 minutes. Login rate-limit responses use `429 Too Many Requests`; incorrect credentials and an active lockout return `401 Unauthorized`.
 
-`POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. Already-issued access tokens are not revoked and remain valid until expiration; the user must sign in again to create a new refresh-token session.
+`POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. Already-issued access tokens are not revoked and remain valid until expiration; the user must sign in again to create a new refresh-token session. Unlike password changes, a deactivated account is rejected by JWT validation on protected requests, and refresh-token rotation rejects inactive accounts.
 
 `POST /auth/forgot-password` requires an `email` string. It returns the same generic response whether the account exists or is active, and sends a five-digit OTP by email only when a reset can be created. OTPs expire after five minutes and may be resent after a 120-second cooldown. Email delivery failures invalidate the reset request and return `503 Service Unavailable`.
 
@@ -71,17 +71,17 @@ The examples show the response structure; actual payloads depend on the endpoint
 
 ## 4. Users
 
-All routes use JWT and RolesGuard at controller level.
+All routes require JWT authentication. `RolesGuard` enforces role metadata where declared, and service-level authorization additionally enforces ownership and account-management rules.
 
-| Method | Endpoint | Declared role | Purpose |
+| Method | Endpoint | Controller role/access | Purpose |
 |---|---|---|---|
 | POST | `/users` | ADMIN | Create STAFF or ADMIN account |
 | GET | `/users/filter` | ADMIN | List/filter users |
 | PATCH | `/users/:id` | No role metadata | Update a user; service receives actor context |
-| DELETE | `/users/:id` | No role metadata | Delete a user; service receives actor context |
-| PATCH | `/users/:id/status` | ADMIN | Activate or deactivate a user account |
+| DELETE | `/users/:id` | No role metadata; authenticated USER/STAFF may target self, ADMIN may target another user | Soft-delete and deactivate an account; admins cannot delete their own account |
+| PATCH | `/users/:id/status` | No role metadata; authenticated USER/STAFF may target self, ADMIN may target another user | Change an account's active status; only admins can reactivate accounts |
 
-The update and delete routes have no `@Roles()` metadata in the controller. Their service-level authorization/ownership checks must be considered when evaluating access.
+The update, delete, and status routes have no `@Roles()` metadata in the controller. `UsersService` uses the authenticated actor injected by `@CurrentUser()` and enforces service-level authorization; request bodies cannot supply the actor identity or role.
 
 ## 5. Complaints
 
@@ -214,9 +214,16 @@ Successful upload response (standard response envelope):
 
 In Postman, send this request as **Body → form-data** with a `file` field of type **File**. Select a local image and configure a bearer access token; leave `Content-Type` unset so Postman creates the multipart boundary.
 
-## 10. Audit scaffold
+## 10. Audit
 
-`AuditModule` is present under `src/audit/` as an unimplemented scaffold and is unregistered from `AppModule`, so `/audit` placeholder endpoints are not exposed at runtime until persistent audit logging is implemented.
+All routes require JWT authentication and `ADMIN` role (`@Roles(UserRoles.ADMIN)`).
+
+| Method | Endpoint | Declared role | Purpose |
+|---|---|---|---|
+| GET | `/audit` | ADMIN | Retrieve paginated audit events (`category`, `action`, `actorId`, `targetType`, `targetId`, `from`, `to`) |
+| GET | `/audit/:id` | ADMIN | Retrieve a single audit event by ID |
+
+Audit events are recorded internally by services (auth, user management, complaints, assignments, tags, categories, and attachments) and automatically strip sensitive keys such as passwords, tokens, OTPs, and secrets from metadata. Important added actions include `USER_CREATED`, `COMPLAINT_UPDATED`, and `ASSIGNMENT_PROGRESS_UPDATED`.
 
 ## 11. DTO references
 

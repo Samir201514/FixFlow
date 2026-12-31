@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
@@ -29,6 +30,9 @@ import { NotificationType } from '../common/enums/notification-type.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
 import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 import { paginate } from '../common/pagination/pagination.util.js';
+import { AuditService } from '../audit/audit.service.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
+
 const ACTIVE_STATUSES = [AssignmentStatus.ACTIVE, AssignmentStatus.ACCEPTED];
 
 @Injectable()
@@ -43,6 +47,7 @@ export class ComplaintsService {
     private readonly dataSource: DataSource,
     private readonly historyService: ComplaintHistoryService,
     private readonly notificationsService: NotificationsService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
   async assertCanView(
     complaintId: number,
@@ -119,6 +124,21 @@ export class ComplaintsService {
         newStatus: ComplaintStatus.SUBMITTED,
         remarks: 'Complaint submitted',
       });
+      await this.auditService?.record(
+        {
+          category: AuditCategory.COMPLAINT,
+          action: 'COMPLAINT_CREATED',
+          actorId: reporterId,
+          targetType: 'Complaint',
+          targetId: complaint.complaintId,
+          metadata: {
+            trackingCode: complaint.trackingCode,
+            categoryId: complaint.categoryId,
+            priority: complaint.priority,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       const { tags: _tags, ...responseComplaint } = complaint;
       return {
@@ -274,6 +294,10 @@ export class ComplaintsService {
 
   async update(id: number, dto: UpdateComplaintDto, user: IAuthUser) {
     const complaint = await this.loadEditable(id, user);
+    const oldCategoryId = complaint.categoryId;
+    const oldTitle = complaint.title;
+    const oldDescription = complaint.description;
+    const oldLocation = complaint.location;
     if (dto.categoryId !== undefined) {
       await this.assertActiveCategory(
         this.categoryRepo.manager,
@@ -282,6 +306,39 @@ export class ComplaintsService {
     }
     Object.assign(complaint, dto);
     await this.complaintRepo.save(complaint);
+    const changedFields: string[] = [];
+    if (dto.categoryId !== undefined && dto.categoryId !== oldCategoryId) {
+      changedFields.push('categoryId');
+    }
+    if (dto.title !== undefined && dto.title !== oldTitle) {
+      changedFields.push('title');
+    }
+    if (
+      dto.description !== undefined &&
+      dto.description !== oldDescription
+    ) {
+      changedFields.push('description');
+    }
+    if (dto.location !== undefined && dto.location !== oldLocation) {
+      changedFields.push('location');
+    }
+
+    const metadata: Record<string, unknown> = { changedFields };
+    if (dto.categoryId !== undefined && dto.categoryId !== oldCategoryId) {
+      metadata.categoryId = {
+        old: oldCategoryId,
+        new: complaint.categoryId,
+      };
+    }
+    await this.auditService?.recordSafe({
+      category: AuditCategory.COMPLAINT,
+      action: 'COMPLAINT_UPDATED',
+      actorId: user.userId,
+      actorRole: user.role,
+      targetType: 'Complaint',
+      targetId: complaint.complaintId,
+      metadata,
+    });
     return { message: 'Complaint updated successfully', data: complaint };
   }
   async remove(id: number, user: IAuthUser) {
@@ -296,6 +353,15 @@ export class ComplaintsService {
       throw new ConflictException('The complaint has an active assignment');
     }
     await this.complaintRepo.softDelete(complaint.complaintId);
+    await this.auditService?.recordSafe({
+      category: AuditCategory.COMPLAINT,
+      action: 'COMPLAINT_DELETED',
+      actorId: user.userId,
+      actorRole: user.role,
+      targetType: 'Complaint',
+      targetId: complaint.complaintId,
+      metadata: { trackingCode: complaint.trackingCode },
+    });
     return { message: 'Complaint deleted successfully', data: null };
   }
   private async loadEditable(id: number, user: IAuthUser): Promise<Complaint> {
@@ -350,6 +416,22 @@ export class ComplaintsService {
           message: `Your complaint ${complaint.trackingCode} is being reviewed.`,
         },
       ]);
+      await this.auditService?.record(
+        {
+          category: AuditCategory.COMPLAINT,
+          action: 'COMPLAINT_STATUS_CHANGED',
+          actorId: admin.userId,
+          actorRole: admin.role,
+          targetType: 'Complaint',
+          targetId: id,
+          metadata: {
+            oldStatus,
+            newStatus: ComplaintStatus.UNDER_REVIEW,
+            priority: complaint.priority,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return { message: 'Complaint reviewed successfully', data: complaint };
     } catch (err) {
@@ -391,6 +473,18 @@ export class ComplaintsService {
           },
         ]);
       }
+      await this.auditService?.record(
+        {
+          category: AuditCategory.COMPLAINT,
+          action: 'COMPLAINT_STATUS_CHANGED',
+          actorId: user.userId,
+          actorRole: user.role,
+          targetType: 'Complaint',
+          targetId: id,
+          metadata: { oldStatus, newStatus: ComplaintStatus.CLOSED },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return { message: 'Complaint closed successfully', data: complaint };
     } catch (err) {
@@ -433,6 +527,22 @@ export class ComplaintsService {
           },
         ]);
       }
+      await this.auditService?.record(
+        {
+          category: AuditCategory.COMPLAINT,
+          action: 'COMPLAINT_STATUS_CHANGED',
+          actorId: user.userId,
+          actorRole: user.role,
+          targetType: 'Complaint',
+          targetId: id,
+          metadata: {
+            oldStatus,
+            newStatus: ComplaintStatus.REOPENED,
+            reason: dto.reason,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return { message: 'Complaint reopened successfully', data: complaint };
     } catch (err) {
