@@ -150,6 +150,13 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request a password reset OTP by email' })
@@ -162,6 +169,67 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
+  @Post('reactivation/request')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Request an email OTP to reactivate an inactive USER or STAFF account',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Generic account reactivation instructions response',
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests. Try again later.',
+  })
+  requestAccountReactivation(@Body() dto: ForgotPasswordDto) {
+    return this.authService.requestAccountReactivation(dto);
+  }
+
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
+  @Post('reactivation/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Verify an account reactivation OTP and reactivate the account',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Account reactivated successfully; log in again to obtain tokens',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid or expired OTP',
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many verification requests. Try again later.',
+  })
+  reactivateAccountWithOtp(@Body() dto: VerifyResetOtpDto) {
+    return this.authService.reactivateAccountWithOtp(dto);
+  }
+
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
   @Post('verify-reset-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify password reset OTP and issue reset token' })
@@ -178,6 +246,13 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password using a verified reset token' })

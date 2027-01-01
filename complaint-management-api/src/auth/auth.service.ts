@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   Optional,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -35,8 +36,31 @@ import { PasswordResetToken } from './entities/password-reset-token.entity.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AuditCategory } from '../common/enums/audit-category.enum.js';
 
+const OTP_LIFETIME_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 120 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+type OtpIssuePurpose = 'PASSWORD_RESET' | 'ACCOUNT_REACTIVATION';
+
+type OtpIssueResult =
+  | {
+      status: 'CREATED';
+      otp: string;
+      otpHash: string;
+      expiresAt: Date;
+      userEmail: string;
+    }
+  | { status: 'NOT_AVAILABLE' | 'COOLDOWN' };
+
+type OtpVerificationResult =
+  | { status: 'VALID'; resetOtp: PasswordResetOtp }
+  | { status: 'INVALID' | 'EXPIRED' | 'ATTEMPTS_EXCEEDED' }
+  | { status: 'INVALID_OTP'; attemptsRemaining: number };
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
@@ -48,7 +72,10 @@ export class AuthService {
 
   async register(dto: RegisterDto) {
     const result = await this.usersService.createUser({
-      ...dto,
+      name: dto.name,
+      email: dto.email,
+      password: dto.password,
+      phone: dto.phone,
       role: UserRoles.USER,
     });
     await this.auditService?.recordSafe({
@@ -519,29 +546,35 @@ export class AuthService {
     );
   }
 
-  async forgotPassword(dto: ForgotPasswordDto) {
-    const email = dto.email.trim().toLowerCase();
-    const user = await this.usersService.findByEmail(email);
+  private isEligibleForSelfReactivation(user: User | null): user is User {
+    return Boolean(
+      user &&
+        !user.isActive &&
+        !user.deletedAt &&
+        (user.role === UserRoles.USER || user.role === UserRoles.STAFF),
+    );
+  }
 
-    const genericResponse = {
-      message:
-        'If an account exists with this email, password reset instructions will be sent.',
-    };
-
-    if (!user || !user.isActive) {
-      return genericResponse;
-    }
-
+  private async issueOneTimeCode(
+    userId: number,
+    purpose: OtpIssuePurpose,
+  ): Promise<OtpIssueResult> {
     const now = new Date();
 
-    const result = await this.dataSource.transaction(async (manager) => {
+    return this.dataSource.transaction(async (manager) => {
       const lockedUser = await manager
         .createQueryBuilder(User, 'user')
-        .where('user.userId = :userId', { userId: user.userId })
+        .where('user.userId = :userId', { userId })
+        .andWhere('user.deletedAt IS NULL')
         .setLock('pessimistic_write')
         .getOne();
 
-      if (!lockedUser || !lockedUser.isActive) {
+      const eligible =
+        purpose === 'ACCOUNT_REACTIVATION'
+          ? this.isEligibleForSelfReactivation(lockedUser)
+          : Boolean(lockedUser?.isActive);
+
+      if (!lockedUser || !eligible) {
         return { status: 'NOT_AVAILABLE' as const };
       }
 
@@ -559,9 +592,10 @@ export class AuthService {
 
       const otp = this.generatePasswordResetOtp();
       const otpHash = this.hashPasswordResetOtp(otp);
-
-      const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
-      const resendAvailableAt = new Date(now.getTime() + 120 * 1000);
+      const expiresAt = new Date(now.getTime() + OTP_LIFETIME_MS);
+      const resendAvailableAt = new Date(
+        now.getTime() + OTP_RESEND_COOLDOWN_MS,
+      );
 
       if (!resetOtp) {
         resetOtp = manager.create(PasswordResetOtp, {
@@ -585,30 +619,160 @@ export class AuthService {
       return {
         status: 'CREATED' as const,
         otp,
+        otpHash,
+        expiresAt,
         userEmail: lockedUser.email,
       };
     });
+  }
 
-    if (result.status === 'CREATED') {
-      try {
+  private async invalidateOneTimeCode(
+    userId: number,
+    otpHash: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    await this.dataSource
+      .createQueryBuilder()
+      .update(PasswordResetOtp)
+      .set({
+        usedAt: new Date(),
+        resendAvailableAt: new Date(),
+      })
+      .where('"userId" = :userId', { userId })
+      .andWhere('"otpHash" = :otpHash', { otpHash })
+      .andWhere('"expiresAt" = :expiresAt', { expiresAt })
+      .andWhere('"usedAt" IS NULL')
+      .execute();
+  }
+
+  private async sendOneTimeCode(
+    userId: number,
+    result: Extract<OtpIssueResult, { status: 'CREATED' }>,
+    purpose: OtpIssuePurpose,
+  ): Promise<void> {
+    try {
+      if (purpose === 'PASSWORD_RESET') {
         await this.emailService.sendPasswordResetOtp(
           result.userEmail,
           result.otp,
         );
-      } catch {
-        await this.dataSource
-          .createQueryBuilder()
-          .update(PasswordResetOtp)
-          .set({
-            usedAt: new Date(),
-            resendAvailableAt: new Date(),
-          })
-          .where('"userId" = :userId', { userId: user.userId })
-          .andWhere('"usedAt" IS NULL')
-          .execute();
+      } else {
+        await this.emailService.sendAccountReactivationOtp(
+          result.userEmail,
+          result.otp,
+        );
+      }
+    } catch {
+      await this.invalidateOneTimeCode(
+        userId,
+        result.otpHash,
+        result.expiresAt,
+      );
 
-        throw new ServiceUnavailableException(
-          'Unable to send password reset email. Please try again later.',
+      throw new ServiceUnavailableException(
+        purpose === 'PASSWORD_RESET'
+          ? 'Unable to send password reset email. Please try again later.'
+          : 'Unable to send account reactivation email. Please try again later.',
+      );
+    }
+  }
+
+  private async verifyOneTimeCode(
+    manager: EntityManager,
+    userId: number,
+    suppliedOtp: string,
+    now: Date,
+  ): Promise<OtpVerificationResult> {
+    const resetOtp = await manager
+      .createQueryBuilder(PasswordResetOtp, 'reset_otp')
+      .where('reset_otp.userId = :userId', { userId })
+      .setLock('pessimistic_write')
+      .getOne();
+
+    if (!resetOtp || resetOtp.usedAt) {
+      return { status: 'INVALID' };
+    }
+
+    if (resetOtp.expiresAt <= now) {
+      resetOtp.usedAt = now;
+      await manager.save(PasswordResetOtp, resetOtp);
+
+      return { status: 'EXPIRED' };
+    }
+
+    if (resetOtp.attempts >= OTP_MAX_ATTEMPTS) {
+      resetOtp.usedAt = now;
+      await manager.save(PasswordResetOtp, resetOtp);
+
+      return { status: 'ATTEMPTS_EXCEEDED' };
+    }
+
+    if (!this.isOtpHashValid(suppliedOtp, resetOtp.otpHash)) {
+      resetOtp.attempts += 1;
+
+      if (resetOtp.attempts >= OTP_MAX_ATTEMPTS) {
+        resetOtp.usedAt = now;
+      }
+
+      await manager.save(PasswordResetOtp, resetOtp);
+
+      return {
+        status: 'INVALID_OTP',
+        attemptsRemaining: OTP_MAX_ATTEMPTS - resetOtp.attempts,
+      };
+    }
+
+    return { status: 'VALID', resetOtp };
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.usersService.findByEmail(email);
+
+    const genericResponse = {
+      message:
+        'If an account exists with this email, password reset instructions will be sent.',
+    };
+
+    if (!user || !user.isActive || user.deletedAt) {
+      return genericResponse;
+    }
+
+    const result = await this.issueOneTimeCode(user.userId, 'PASSWORD_RESET');
+    if (result.status === 'CREATED') {
+      await this.sendOneTimeCode(user.userId, result, 'PASSWORD_RESET');
+    }
+
+    return genericResponse;
+  }
+
+  async requestAccountReactivation(dto: ForgotPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.usersService.findByEmail(email);
+    const genericResponse = {
+      message:
+        'If an inactive account exists with this email, account reactivation instructions will be sent.',
+    };
+
+    if (!this.isEligibleForSelfReactivation(user)) {
+      return genericResponse;
+    }
+
+    const result = await this.issueOneTimeCode(
+      user.userId,
+      'ACCOUNT_REACTIVATION',
+    );
+    if (result.status === 'CREATED') {
+      try {
+        await this.sendOneTimeCode(
+          user.userId,
+          result,
+          'ACCOUNT_REACTIVATION',
+        );
+      } catch (error) {
+        this.logger.warn(
+          'Account reactivation OTP processing failed; response remains generic',
+          error instanceof Error ? error.name : 'Unknown error',
         );
       }
     }
@@ -616,11 +780,103 @@ export class AuthService {
     return genericResponse;
   }
 
+  async reactivateAccountWithOtp(dto: VerifyResetOtpDto) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.usersService.findByEmail(email);
+
+    if (!this.isEligibleForSelfReactivation(user)) {
+      throw new BadRequestException(
+        'Invalid or expired account reactivation request.',
+      );
+    }
+
+    const now = new Date();
+    const result = await this.dataSource.transaction(async (manager) => {
+      const lockedUser = await manager
+        .createQueryBuilder(User, 'user')
+        .where('user.userId = :userId', { userId: user.userId })
+        .andWhere('user.deletedAt IS NULL')
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!this.isEligibleForSelfReactivation(lockedUser)) {
+        return { status: 'INVALID' as const };
+      }
+
+      const otpResult = await this.verifyOneTimeCode(
+        manager,
+        lockedUser.userId,
+        dto.otp,
+        now,
+      );
+
+      if (otpResult.status !== 'VALID') {
+        return otpResult;
+      }
+
+      otpResult.resetOtp.usedAt = now;
+      await manager.save(PasswordResetOtp, otpResult.resetOtp);
+
+      lockedUser.isActive = true;
+      await manager.save(User, lockedUser);
+
+      await manager
+        .createQueryBuilder()
+        .update(RefreshToken)
+        .set({ revokedAt: now })
+        .where('"userId" = :userId', { userId: lockedUser.userId })
+        .andWhere('"revokedAt" IS NULL')
+        .execute();
+
+      return {
+        status: 'REACTIVATED' as const,
+        userId: lockedUser.userId,
+        role: lockedUser.role,
+      };
+    });
+
+    switch (result.status) {
+      case 'REACTIVATED':
+        await this.auditService?.recordSafe({
+          category: AuditCategory.AUTH,
+          action: 'ACCOUNT_REACTIVATED',
+          actorId: result.userId,
+          actorRole: result.role,
+          targetType: 'User',
+          targetId: result.userId,
+          metadata: { oldIsActive: false, newIsActive: true },
+        });
+
+        return {
+          message: 'Account reactivated successfully. Please log in again.',
+          data: { userId: result.userId, isActive: true },
+        };
+      case 'INVALID_OTP':
+        throw new BadRequestException(
+          result.attemptsRemaining > 0
+            ? `Invalid OTP. ${result.attemptsRemaining} attempts remaining.`
+            : 'Too many incorrect attempts. Request a new OTP.',
+        );
+      case 'EXPIRED':
+        throw new BadRequestException(
+          'OTP has expired. Please request a new OTP.',
+        );
+      case 'ATTEMPTS_EXCEEDED':
+        throw new BadRequestException(
+          'Too many incorrect attempts. Request a new OTP.',
+        );
+      default:
+        throw new BadRequestException(
+          'Invalid or expired account reactivation request.',
+        );
+    }
+  }
+
   async verifyResetOtp(dto: VerifyResetOtpDto) {
     const email = dto.email.trim().toLowerCase();
     const user = await this.usersService.findByEmail(email);
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.deletedAt) {
       throw new BadRequestException(
         'Invalid or expired password reset request.',
       );
@@ -633,64 +889,31 @@ export class AuthService {
       const lockedUser = await manager
         .createQueryBuilder(User, 'user')
         .where('user.userId = :userId', { userId: user.userId })
+        .andWhere('user.deletedAt IS NULL')
         .setLock('pessimistic_write')
         .getOne();
 
-      if (!lockedUser || !lockedUser.isActive) {
+      if (!lockedUser || !lockedUser.isActive || lockedUser.deletedAt) {
         return { status: 'INVALID' as const };
       }
 
-      // Find and lock the OTP record.
-      const resetOtp = await manager
-        .createQueryBuilder(PasswordResetOtp, 'reset_otp')
-        .where('reset_otp.userId = :userId', {
-          userId: lockedUser.userId,
-        })
-        .setLock('pessimistic_write')
-        .getOne();
-
-      if (!resetOtp || resetOtp.usedAt) {
-        return { status: 'INVALID' as const };
+      const otpResult = await this.verifyOneTimeCode(
+        manager,
+        lockedUser.userId,
+        dto.otp,
+        now,
+      );
+      if (otpResult.status !== 'VALID') {
+        return otpResult;
       }
-
-      // Check OTP expiration.
-      if (resetOtp.expiresAt <= now) {
-        resetOtp.usedAt = now;
-        await manager.save(PasswordResetOtp, resetOtp);
-
-        return { status: 'EXPIRED' as const };
-      }
-
-      // Check maximum attempts.
-      if (resetOtp.attempts >= 5) {
-        resetOtp.usedAt = now;
-        await manager.save(PasswordResetOtp, resetOtp);
-
-        return { status: 'ATTEMPTS_EXCEEDED' as const };
-      }
-
-      // Validate the submitted OTP.
-      if (!this.isOtpHashValid(dto.otp, resetOtp.otpHash)) {
-        resetOtp.attempts += 1;
-
-        if (resetOtp.attempts >= 5) {
-          resetOtp.usedAt = now;
-        }
-
-        await manager.save(PasswordResetOtp, resetOtp);
-
-        return {
-          status: 'INVALID_OTP' as const,
-          attemptsRemaining: 5 - resetOtp.attempts,
-        };
-      }
+      const resetOtp = otpResult.resetOtp;
 
       // Generate a secure password-reset token.
       const resetToken = randomBytes(32).toString('hex');
       const tokenHash = this.hashPasswordResetToken(resetToken);
 
       // Reset token expires after 5 minutes.
-      const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
+      const expiresAt = new Date(now.getTime() + OTP_LIFETIME_MS);
 
       // Find the existing reset-token record.
       let passwordResetToken = await manager
@@ -796,7 +1019,7 @@ export class AuthService {
 
       const user = resetToken.user;
 
-      if (!user.isActive) {
+      if (!user.isActive || user.deletedAt) {
         return { status: 'INVALID' as const };
       }
 

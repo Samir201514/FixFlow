@@ -73,4 +73,32 @@ describe('JwtAuthStrategy', () => {
       strategy.validate({ sub: 11, email: 'inactive@example.com' }),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('rejects an existing access token on validation after account deactivation', async () => {
+    const findAuthUserById = vi
+      .fn()
+      .mockResolvedValueOnce({
+        userId: 12,
+        email: 'user@example.com',
+        role: UserRoles.USER,
+        isActive: true,
+      })
+      .mockResolvedValueOnce({
+        userId: 12,
+        email: 'user@example.com',
+        role: UserRoles.USER,
+        isActive: false,
+      });
+    const strategy = createStrategy(findAuthUserById);
+    const payload = { sub: 12, email: 'user@example.com' };
+
+    await expect(strategy.validate(payload)).resolves.toMatchObject({
+      userId: 12,
+    });
+    await expect(strategy.validate(payload)).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    expect(findAuthUserById).toHaveBeenCalledTimes(2);
+  });
 });
