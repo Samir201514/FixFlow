@@ -10,8 +10,8 @@ body:
   type: json
   content: |-
     {
-      "email": "ars@gmail.com",
-      "password": "Str0ngP@$$w0rd"
+      "email": "{{resetEmail}}",
+      "password": "{{loginPassword}}"
     }
 scripts:
   - type: afterResponse

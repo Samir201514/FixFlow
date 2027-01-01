@@ -5,6 +5,7 @@
 - Base URL: `http://localhost:3000` when running locally with the example port.
 - Swagger UI: `http://localhost:3000/api/docs`.
 - Authentication: JWT bearer token for protected routes. Swagger is configured with bearer authentication.
+- HTTP security headers: Helmet middleware is enabled at application bootstrap.
 - Request validation: global `ValidationPipe` transforms DTOs, strips unknown properties, and rejects non-whitelisted properties.
 
 This is a controller-route inventory derived from the supplied source snapshot. It is not a substitute for the live Swagger schema or DTO definitions.
@@ -52,30 +53,39 @@ The examples show the response structure; actual payloads depend on the endpoint
 | GET | `/auth/sessions` | JWT | List active login sessions |
 | DELETE | `/auth/sessions/:sessionId` | JWT | Revoke one active login session |
 | POST | `/auth/change-password` | JWT | Change the authenticated user's password and revoke all refresh-token sessions |
-| POST | `/auth/forgot-password` | Public | Request a password-reset OTP by email |
-| POST | `/auth/reset-password` | Public | Reset the password using a valid email and OTP |
+| POST | `/auth/forgot-password` | Public, rate-limited | Request a password-reset OTP by email |
+| POST | `/auth/verify-reset-otp` | Public, rate-limited | Verify a password-reset OTP and issue a short-lived reset token |
+| POST | `/auth/reset-password` | Public, rate-limited | Reset the password using a verified reset token |
+| POST | `/auth/reactivation/request` | Public, rate-limited | Request an email OTP for an inactive USER/STAFF account |
+| POST | `/auth/reactivation/verify` | Public, rate-limited | Verify the OTP and reactivate the account |
 
 `/auth/refresh` is `@Public()` and validates, rotates, and checks reuse/revocation of the refresh token in the request body. The logout and session routes require the normal JWT access token. `RefreshTokenDto` requires a non-empty `refreshToken` string.
 
-`POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. A client must authenticate again after changing the password.
+`POST /auth/login` is limited to five requests per IP address per 60 seconds. Separately, five incorrect password attempts within a 15-minute window lock the account for 15 minutes. Login rate-limit responses use `429 Too Many Requests`; incorrect credentials and an active lockout return `401 Unauthorized`.
 
-`POST /auth/forgot-password` requires an `email` string. It returns the same generic response whether the account exists or is active, and sends a five-digit OTP by email only when a reset can be created. OTPs expire after five minutes and may be resent after a 120-second cooldown. Email delivery failures invalidate the reset request and return `503 Service Unavailable`.
+`POST /auth/change-password` requires `currentPassword` and `newPassword` in the JSON body. The current password must be correct, the account must be active, and `newPassword` must be 8-200 characters, contain uppercase and lowercase letters, a number, and a special character, and differ from the current password. A successful change updates the password and revokes every refresh-token session for the user; the response `data` value is `null`. Already-issued access tokens are not revoked and remain valid until expiration; the user must sign in again to create a new refresh-token session. Unlike password changes, a deactivated account is rejected by JWT validation on protected requests, and refresh-token rotation rejects inactive accounts.
 
-`POST /auth/reset-password` requires `email`, a five-digit `otp`, `newPassword`, and matching `confirmNewPassword`. The new password must contain at least 8 characters and include uppercase, lowercase, numeric, and special characters. The OTP is limited to five failed attempts, and a successful reset changes the password and revokes all refresh-token sessions. The endpoint returns `400 Bad Request` for invalid, expired, or exhausted OTP requests and for a password that matches the current password.
+`POST /auth/forgot-password` requires an `email` string and is limited to five requests per IP address per 60 seconds. It returns the same generic response whether the account exists or is active, and sends a five-digit OTP by email only when a reset can be created. OTPs expire after five minutes and may be resent after a 120-second cooldown. Email delivery failures invalidate only the OTP issuance associated with that email attempt and return `503 Service Unavailable`.
+
+`POST /auth/verify-reset-otp` requires `email` and the five-digit `otp` and is limited to five requests per IP address per 60 seconds. A valid OTP is consumed and returns a `resetToken` plus `expiresIn: 300`; invalid, expired, or exhausted OTP requests return `400 Bad Request`. OTPs permit five failed verification attempts.
+
+`POST /auth/reset-password` requires the 64-character `resetToken` from OTP verification, `newPassword`, and matching `confirmNewPassword`, and is limited to five requests per IP address per 60 seconds. The reset token expires after five minutes and can be used once. The new password must contain at least 8 characters and include uppercase, lowercase, numeric, and special characters. A successful reset changes the password and revokes all refresh-token sessions. Soft-deleted or inactive users cannot reset their password. The endpoint returns `400 Bad Request` for invalid, expired, or reused tokens, mismatched confirmation, or a password that matches the current password.
+
+`POST /auth/reactivation/request` accepts an `email` and returns the same generic response whether the account is eligible or email delivery fails; an OTP is sent only for an inactive, non-soft-deleted USER or STAFF account. `POST /auth/reactivation/verify` accepts the email and five-digit OTP. The OTP uses the existing password-reset OTP storage, hash, five-minute expiry, 120-second resend cooldown, and five-attempt limit; both reactivation endpoints are limited to five requests per IP address per 60 seconds. A valid, unused OTP reactivates the account and consumes the OTP. Previously active refresh-token sessions are revoked, and the user must log in again. Soft-deleted accounts and ADMIN accounts cannot use self-reactivation. A successful reactivation records an `AUTH` / `ACCOUNT_REACTIVATED` event with the verified account as actor and target.
 
 ## 4. Users
 
-All routes use JWT and RolesGuard at controller level.
+All routes require JWT authentication. `RolesGuard` enforces role metadata where declared, and service-level authorization additionally enforces ownership and account-management rules.
 
-| Method | Endpoint | Declared role | Purpose |
+| Method | Endpoint | Controller role/access | Purpose |
 |---|---|---|---|
 | POST | `/users` | ADMIN | Create STAFF or ADMIN account |
 | GET | `/users/filter` | ADMIN | List/filter users |
 | PATCH | `/users/:id` | No role metadata | Update a user; service receives actor context |
-| DELETE | `/users/:id` | No role metadata | Delete a user; service receives actor context |
-| PATCH | `/users/:id/status` | ADMIN | Activate or deactivate a user account |
+| DELETE | `/users/:id` | No role metadata; authenticated USER/STAFF may target self, ADMIN may target another user | Soft-delete and deactivate an account; admins cannot delete their own account |
+| PATCH | `/users/:id/status` | No role metadata; authenticated USER/STAFF may target self, ADMIN may target another user | USER/STAFF can deactivate only their own account; reactivation requires the email OTP flow; ADMIN can change another account but cannot change their own |
 
-The update and delete routes have no `@Roles()` metadata in the controller. Their service-level authorization/ownership checks must be considered when evaluating access.
+The update, delete, and status routes have no `@Roles()` metadata in the controller. `UsersService` uses the authenticated actor injected by `@CurrentUser()` and enforces service-level authorization; request bodies cannot supply the actor identity or role.
 
 ## 5. Complaints
 
@@ -144,7 +154,7 @@ All routes use JWT and RolesGuard at controller level.
 | PATCH | `/tags/:id` | ADMIN metadata only | Update tag |
 | DELETE | `/tags/:id` | ADMIN metadata only | Delete tag |
 
-**Important:** `TagsController` does not apply `JwtAuthGuard` or `RolesGuard` in the supplied source. Its `@Roles()` annotations therefore do not, by themselves, enforce authorization. Treat this as a security issue to resolve before relying on those routes.
+`JwtAuthGuard` and `RolesGuard` are registered globally through `APP_GUARD` in `AuthModule`. Tag listing and detail routes require JWT authentication; create, update, and delete additionally require the ADMIN role.
 
 Tag assignment is part of complaint creation; there are no separate complaint-tag assignment, listing, or removal routes.
 
@@ -208,9 +218,16 @@ Successful upload response (standard response envelope):
 
 In Postman, send this request as **Body → form-data** with a `file` field of type **File**. Select a local image and configure a bearer access token; leave `Content-Type` unset so Postman creates the multipart boundary.
 
-## 10. Audit scaffold
+## 10. Audit
 
-`AuditModule` is present under `src/audit/` as an unimplemented scaffold and is unregistered from `AppModule`, so `/audit` placeholder endpoints are not exposed at runtime until persistent audit logging is implemented.
+All routes require JWT authentication and `ADMIN` role (`@Roles(UserRoles.ADMIN)`).
+
+| Method | Endpoint | Declared role | Purpose |
+|---|---|---|---|
+| GET | `/audit` | ADMIN | Retrieve paginated audit events (`category`, `action`, `actorId`, `targetType`, `targetId`, `from`, `to`) |
+| GET | `/audit/:id` | ADMIN | Retrieve a single audit event by ID |
+
+Audit events are recorded internally by services (auth, user management, complaints, assignments, tags, categories, and attachments) and automatically strip sensitive keys such as passwords, tokens, OTPs, and secrets from metadata. Authentication events include `ACCOUNT_REACTIVATED` under the `AUTH` category; self-service account deactivation/deletion uses the `USER` category, while administrator account-management actions use `ADMIN`. Other important actions include `USER_CREATED`, `COMPLAINT_UPDATED`, and `ASSIGNMENT_PROGRESS_UPDATED`.
 
 ## 11. DTO references
 

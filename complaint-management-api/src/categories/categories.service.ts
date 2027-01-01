@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
@@ -14,6 +15,9 @@ import { CreateCategoryDto } from './dto/create-category.dto.js';
 import { UpdateCategoryDto } from './dto/update-category.dto.js';
 import { CategoryQueryDto } from './dto/category-query.dto.js';
 import { paginate } from '../common/pagination/pagination.util.js';
+import { AuditService } from '../audit/audit.service.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 
 @Injectable()
 export class CategoriesService {
@@ -26,10 +30,11 @@ export class CategoriesService {
 
     @InjectRepository(Complaint)
     private readonly complaintRepo: Repository<Complaint>,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   // Create Category
-  async create(dto: CreateCategoryDto) {
+  async create(dto: CreateCategoryDto, actor?: IAuthUser) {
     const department = await this.departmentRepo.findOne({
       where: { departmentId: dto.departmentId },
     });
@@ -47,7 +52,7 @@ export class CategoriesService {
       .where('c.departmentId = :departmentId', {
         departmentId: dto.departmentId,
       })
-      .andWhere('LOWER(c.name) = LOWER(:name)', {
+      .andWhere('c.name = :name', {
         name: dto.name,
       })
       .getOne();
@@ -61,6 +66,15 @@ export class CategoriesService {
     try {
       const category = this.categoryRepo.create(dto);
       const saved = await this.categoryRepo.save(category);
+      await this.auditService?.recordSafe({
+        category: AuditCategory.ADMIN,
+        action: 'CATEGORY_CREATED',
+        actorId: actor?.userId ?? null,
+        actorRole: actor?.role ?? null,
+        targetType: 'Category',
+        targetId: saved.categoryId,
+        metadata: { name: saved.name, departmentId: saved.departmentId },
+      });
 
       return {
         message: 'Category created successfully',
@@ -150,7 +164,13 @@ export class CategoriesService {
     return {
       message: 'Category retrieved successfully',
       data: {
-        ...category,
+        categoryId: category.categoryId,
+        departmentId: category.departmentId,
+        name: category.name,
+        description: category.description,
+        defaultPriority: category.defaultPriority,
+        isActive: category.isActive,
+        createdAt: category.createdAt,
         department: category.department
           ? {
               departmentId: category.department.departmentId,
@@ -162,7 +182,7 @@ export class CategoriesService {
   }
 
   // Update Category
-  async update(id: number, dto: UpdateCategoryDto) {
+  async update(id: number, dto: UpdateCategoryDto, actor?: IAuthUser) {
     const category = await this.categoryRepo.findOne({
       where: { categoryId: id },
     });
@@ -211,7 +231,7 @@ export class CategoriesService {
         .where('c.departmentId = :departmentId', {
           departmentId: targetDepartmentId,
         })
-        .andWhere('LOWER(c.name) = LOWER(:name)', {
+        .andWhere('c.name = :name', {
           name: targetName,
         })
         .andWhere('c.categoryId != :id', { id })
@@ -231,6 +251,19 @@ export class CategoriesService {
 
     try {
       const saved = await this.categoryRepo.save(category);
+      await this.auditService?.recordSafe({
+        category: AuditCategory.ADMIN,
+        action: 'CATEGORY_UPDATED',
+        actorId: actor?.userId ?? null,
+        actorRole: actor?.role ?? null,
+        targetType: 'Category',
+        targetId: saved.categoryId,
+        metadata: {
+          name: saved.name,
+          departmentId: saved.departmentId,
+          isActive: saved.isActive,
+        },
+      });
 
       return {
         message: 'Category updated successfully',
@@ -253,7 +286,7 @@ export class CategoriesService {
   }
 
   // Delete Category
-  async remove(id: number) {
+  async remove(id: number, actor?: IAuthUser) {
     const category = await this.categoryRepo.findOne({
       where: { categoryId: id },
     });
@@ -274,6 +307,15 @@ export class CategoriesService {
     }
 
     await this.categoryRepo.delete(id);
+    await this.auditService?.recordSafe({
+      category: AuditCategory.ADMIN,
+      action: 'CATEGORY_DELETED',
+      actorId: actor?.userId ?? null,
+      actorRole: actor?.role ?? null,
+      targetType: 'Category',
+      targetId: id,
+      metadata: { name: category.name, departmentId: category.departmentId },
+    });
 
     return {
       message: 'Category deleted successfully',

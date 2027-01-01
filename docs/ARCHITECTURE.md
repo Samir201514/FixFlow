@@ -45,6 +45,7 @@ The diagram represents the broad application structure. Individual modules may h
 | DTO validation | class-validator, class-transformer, Joi |
 | Image metadata parsing | image-size |
 | API documentation | @nestjs/swagger |
+| HTTP security headers | Helmet |
 | Tests | Vitest, Supertest |
 | Lint / format | Oxlint, Prettier |
 
@@ -54,6 +55,7 @@ See `package.json` and `src/config/env.validation.ts` for the exact dependencies
 
 `src/main.ts` configures:
 
+- Helmet security headers for HTTP responses.
 - A global `ValidationPipe` with `transform: true`, `whitelist: true`, and `forbidNonWhitelisted: true`.
 - `ResponseInterceptor` for successful responses.
 - `HttpExceptionFilter` for exception responses.
@@ -68,7 +70,7 @@ The middleware sequence registered in `AppModule` is `RequestIdMiddleware` follo
 
 | Module | Responsibility represented by source |
 |---|---|
-| Auth | Registration, login, JWT profile, refresh/logout sessions, password changes, OTP password reset |
+| Auth | Registration, login, JWT profile, refresh/logout sessions, password changes, OTP-verified password resets, and account self-reactivation |
 | Users | User account management |
 | Complaints | Complaint submission, lookup, review, update, confirmation, reopening, and catalog-tag association |
 | Complaint assignments | Assign, reassign, accept, reject, progress, resolve |
@@ -80,7 +82,7 @@ The middleware sequence registered in `AppModule` is `RequestIdMiddleware` follo
 | Staff profiles | Staff-to-department profile records |
 | Notifications | User notification listing and read state |
 | Feedback | Complaint feedback |
-| Audit | Present as a module/controller scaffold under `src/audit/`, unregistered from `AppModule` so unfinished endpoints are not exposed; persistent audit behavior is not implemented |
+| Audit | Implemented under `src/audit/` as a `@Global()` module (`AuditModule`) registered in `AppModule`, providing `AuditService` and admin-only read endpoints (`GET /audit`, `GET /audit/:id`) |
 
 ## 5. Authentication and authorization
 
@@ -109,7 +111,9 @@ Configuration is loaded from `.env` by `ConfigModule`. `.env.example` and `src/c
 
 Authentication configuration includes `JWT_EXPIRES_IN` (default `15m`) and `REFRESH_TOKEN_TTL_DAYS` (default `7`). Refresh tokens are stored as SHA-256 hashes and use session-based rotation and revocation.
 
-Password reset email delivery uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. OTP values are hashed with `OTP_HASH_SECRET`, stored in `password_reset_otps`, expire after five minutes, and are invalidated after successful use or five failed attempts.
+The login route and public password-reset/account-reactivation OTP routes use the existing `ThrottlerGuard` configuration (five requests per IP address per 60 seconds); the authentication service also locks accounts for 15 minutes after five incorrect passwords in a 15-minute window.
+
+Password reset email delivery uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. OTP values are hashed with `OTP_HASH_SECRET`, stored in `password_reset_otps`, expire after five minutes, and are consumed after successful verification or five failed attempts. Verification issues a one-time reset token whose hash is stored in `password_reset_tokens`; the token expires after five minutes and is consumed when used to reset the password.
 
 The Nest TypeORM configuration uses `autoLoadEntities: true` and currently enables `synchronize: true`. Migration registration and automatic migration execution are commented out in application startup, although the standalone `src/database/data-source.ts` and explicit migration scripts remain available. Synchronization is not production-safe; production deployments require a reviewed migration strategy. The existing reviewed migration upgrades an existing legacy database, and this repository does not yet include a baseline migration for a new empty database.
 
@@ -126,7 +130,8 @@ The supplied archive contains a default app controller unit test and an app e2e 
 
 ## 9. Architecture limitations to keep visible
 
-- Audit service/entity are placeholders.
-- Tag role metadata is not guarded in the current controller.
+- `AuditModule` records structured audit events (`AUTH`, `USER`, `COMPLAINT`, `ASSIGNMENT`, `ADMIN`) with sensitive-key sanitization. Auth, user, complaint, assignment, tag, category, and attachment workflows record important mutations through `AuditService`; ordinary public registration remains distinct from administrator user creation.
+- `TagsController` enforces `@Roles(UserRoles.ADMIN)` on `POST`, `PATCH`, and `DELETE` via the global `JwtAuthGuard` and `RolesGuard`.
+- `HttpExceptionFilter` maps `HttpException`, `MulterError` (`LIMIT_FILE_SIZE` -> `413`, others -> `400`), and TypeORM `QueryFailedError` (`23505` -> `409`, `23503`/`22P02`/`23502` -> `400`) without leaking internal SQL or stack traces.
 - The attachment API stores JPEG, PNG, and WebP files on local disk (maximum 5 MiB) and stores their metadata plus generated storage name in PostgreSQL. `UPLOAD_DIR` selects the local directory; files are not served statically and are streamed through an authenticated attachment route.
 - TypeORM schema synchronization is currently enabled and should be treated as development-only. The application startup has migration registration disabled; production schema changes require a separately reviewed migration workflow.

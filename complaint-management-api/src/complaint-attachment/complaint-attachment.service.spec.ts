@@ -22,6 +22,7 @@ import {
 } from './complaint-attachment.storage.js';
 import type { ComplaintAttachmentStorage } from './complaint-attachment.storage.js';
 import type { ComplaintAttachment } from './entities/complaint-attachment.entity.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
 
 const STORED_NAME = 'a4d64f82-997c-4c79-8f32-01d02bb2a281';
 
@@ -99,6 +100,10 @@ describe('ComplaintAttachmentService', () => {
     completeRemoval: ReturnType<typeof vi.fn>;
     logCleanupFailure: ReturnType<typeof vi.fn>;
   };
+  let auditService: {
+    record: ReturnType<typeof vi.fn>;
+    recordSafe: ReturnType<typeof vi.fn>;
+  };
   const uploader: IAuthUser = {
     userId: 10,
     email: 'uploader@example.test',
@@ -153,6 +158,10 @@ describe('ComplaintAttachmentService', () => {
       completeRemoval: vi.fn().mockResolvedValue(undefined),
       logCleanupFailure: vi.fn(),
     };
+    auditService = {
+      record: vi.fn().mockResolvedValue({}),
+      recordSafe: vi.fn().mockResolvedValue(undefined),
+    };
     const configService = {
       get: vi.fn().mockReturnValue(MAX_IMAGE_FILE_SIZE),
     };
@@ -161,6 +170,7 @@ describe('ComplaintAttachmentService', () => {
       complaintsService as unknown as ComplaintsService,
       storage as unknown as ComplaintAttachmentStorage,
       configService as unknown as ConfigService,
+      auditService as never,
     );
   });
 
@@ -295,6 +305,40 @@ describe('ComplaintAttachmentService', () => {
       fileSize: 1024,
     });
     expect(storage.remove).not.toHaveBeenCalled();
+  });
+
+  it('records ATTACHMENT_UPLOADED with safe metadata after a successful upload', async () => {
+    await service.uploadImage(7, uploader, imageFile());
+
+    expect(auditService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: AuditCategory.COMPLAINT,
+        action: 'ATTACHMENT_UPLOADED',
+        actorId: uploader.userId,
+        actorRole: uploader.role,
+        targetType: 'ComplaintAttachment',
+        targetId: 42,
+        metadata: {
+          complaintId: 7,
+          fileName: 'evidence.png',
+          fileType: 'image/png',
+          fileSize: 1024,
+        },
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('does not record ATTACHMENT_UPLOADED when complaint access fails', async () => {
+    complaintsService.assertCanView.mockRejectedValue(
+      new ForbiddenException('You do not have access to this complaint'),
+    );
+
+    await expect(
+      service.uploadImage(7, uploader, imageFile()),
+    ).rejects.toThrow(ForbiddenException);
+
+    expect(auditService.record).not.toHaveBeenCalled();
   });
 
   it('cleans up the uploaded file when the complaint does not exist', async () => {

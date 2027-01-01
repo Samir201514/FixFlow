@@ -3,6 +3,8 @@ import {
   BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
+import { MulterError } from 'multer';
+import { QueryFailedError } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpExceptionFilter } from './http-exception.filter.js';
 
@@ -90,5 +92,41 @@ describe('HttpExceptionFilter', () => {
     );
     const payload = json.mock.calls[0][0] as Record<string, unknown>;
     expect(payload.stack).toBeUndefined();
+  });
+
+  it('maps MulterError LIMIT_FILE_SIZE to 413 Payload Too Large', () => {
+    const { host, status, json } = createMockHost('req-multer');
+
+    filter.catch(new MulterError('LIMIT_FILE_SIZE'), host);
+
+    expect(status).toHaveBeenCalledWith(413);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 413,
+        error: 'Payload Too Large',
+        requestId: 'req-multer',
+      }),
+    );
+  });
+
+  it('maps PostgreSQL unique violation (23505) to 409 Conflict without leaking SQL', () => {
+    const { host, status, json } = createMockHost('req-pg');
+    const dbError = new QueryFailedError('INSERT INTO users ...', [], {
+      code: '23505',
+    } as unknown as Error);
+
+    filter.catch(dbError, host);
+
+    expect(status).toHaveBeenCalledWith(409);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 409,
+        error: 'Conflict',
+        message: 'Resource already exists',
+        requestId: 'req-pg',
+      }),
+    );
   });
 });

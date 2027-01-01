@@ -13,12 +13,31 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { RefreshToken } from './entities/refresh-token.entity.js';
 import { EmailService } from './email.service.js';
 import { PasswordResetOtp } from './entities/password-reset-otp.entity.js';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { PasswordResetToken } from './entities/password-reset-token.entity.js';
 
 @Module({
   imports: [
     UsersModule,
     PassportModule,
-    TypeOrmModule.forFeature([RefreshToken, PasswordResetOtp]),
+    ThrottlerModule.forRoot({
+      throttlers: [
+        {
+          name: 'default',
+          ttl: 60000,
+          limit: 5,
+        },
+      ],
+      errorMessage: (_context, detail) =>
+        `Too many login requests. Please try again in ${Math.ceil(
+          detail.timeToExpire / 1000,
+        )} seconds.`,
+    }),
+    TypeOrmModule.forFeature([
+      RefreshToken,
+      PasswordResetOtp,
+      PasswordResetToken,
+    ]),
     JwtModule.registerAsync({
       global: true,
       imports: [ConfigModule],
