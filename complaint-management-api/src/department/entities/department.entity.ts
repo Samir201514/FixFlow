@@ -2,7 +2,6 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  Index,
   JoinColumn,
   OneToMany,
   OneToOne,
@@ -14,12 +13,11 @@ import { Category } from '../../categories/entities/category.entity.js';
 import { StaffProfile } from '../../staff-profile/entities/staff-profile.entity.js';
 
 @Entity('departments')
-@Index('UQ_departments_name_ci', { synchronize: false })
 export class Department {
   @PrimaryGeneratedColumn()
   departmentId: number;
 
-  @Column({ length: 100, unique: true })
+  @Column({ type: 'citext', unique: true })
   name: string;
 
   @Column({ name: 'department_head_id', type: 'int', nullable: true })

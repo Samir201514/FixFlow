@@ -15,7 +15,7 @@ import { ComplaintAssignment } from '../../complaint-assignments/entities/compla
 import { Department } from '../../department/entities/department.entity.js';
 
 @Entity('staff_profiles')
-@Index('IDX_staff_profiles_department_id', ['departmentId'])
+@Index('IDX_staff_profiles_department', ['departmentId'])
 export class StaffProfile {
   @PrimaryGeneratedColumn()
   staffProfileId: number;

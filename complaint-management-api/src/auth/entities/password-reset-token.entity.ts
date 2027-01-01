@@ -15,7 +15,7 @@ export class PasswordResetToken {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ unique: true })
+  @Column()
   userId: number;
 
   @OneToOne(() => User, { onDelete: 'CASCADE' })

@@ -12,8 +12,8 @@ import type { Relation } from 'typeorm';
 import { User } from '../../users/entities/user.entity.js';
 
 @Entity('refresh_tokens')
-@Index(['sessionId'])
-@Index(['user'])
+@Index('IDX_refresh_tokens_session', ['sessionId'])
+@Index('IDX_refresh_tokens_user', ['user'])
 export class RefreshToken {
   @PrimaryGeneratedColumn()
   id: number;

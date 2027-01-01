@@ -52,7 +52,7 @@ export class CategoriesService {
       .where('c.departmentId = :departmentId', {
         departmentId: dto.departmentId,
       })
-      .andWhere('LOWER(c.name) = LOWER(:name)', {
+      .andWhere('c.name = :name', {
         name: dto.name,
       })
       .getOne();
@@ -231,7 +231,7 @@ export class CategoriesService {
         .where('c.departmentId = :departmentId', {
           departmentId: targetDepartmentId,
         })
-        .andWhere('LOWER(c.name) = LOWER(:name)', {
+        .andWhere('c.name = :name', {
           name: targetName,
         })
         .andWhere('c.categoryId != :id', { id })

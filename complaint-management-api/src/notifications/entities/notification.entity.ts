@@ -13,7 +13,7 @@ import { Complaint } from '../../complaints/entities/complaint.entity.js';
 import { NotificationType } from '../../common/enums/notification-type.enum.js';
 
 @Entity('notifications')
-@Index(['userId', 'readAt'])
+@Index('IDX_notifications_user_read_created', ['userId', 'readAt', 'createdAt'])
 export class Notification {
   @PrimaryGeneratedColumn()
   notificationId: number;

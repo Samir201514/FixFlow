@@ -26,7 +26,7 @@ export class TagsService {
   async create(dto: CreateTagDto, actor?: IAuthUser) {
     const existing = await this.tagRepo
       .createQueryBuilder('t')
-      .where('LOWER(t.name) = LOWER(:name)', { name: dto.name })
+      .where('t.name = :name', { name: dto.name })
       .getOne();
     if (existing) {
       throw new ConflictException('A tag with this name already exists');
@@ -80,7 +80,7 @@ export class TagsService {
     if (dto.name !== undefined && dto.name !== tag.name) {
       const duplicate = await this.tagRepo
         .createQueryBuilder('t')
-        .where('LOWER(t.name) = LOWER(:name)', { name: dto.name })
+        .where('t.name = :name', { name: dto.name })
         .andWhere('t.tagId != :id', { id })
         .getOne();
       if (duplicate) {
