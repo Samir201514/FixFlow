@@ -10,6 +10,7 @@ import { AssignmentStatus } from '../common/enums/assignment-status.enum.js';
 import { ComplaintStatus } from '../common/enums/complaint-status.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
 import { AuditCategory } from '../common/enums/audit-category.enum.js';
+import { User } from '../users/entities/user.entity.js';
 
 describe('ComplaintAssignmentService', () => {
   let service: ComplaintAssignmentService;
@@ -107,6 +108,7 @@ describe('ComplaintAssignmentService', () => {
       qr.manager.findOne
         .mockResolvedValueOnce(complaint) // lockComplaint
         .mockResolvedValueOnce(staffProfile) // checkStaffForComplaint -> StaffProfile
+        .mockResolvedValueOnce(staffProfile.user) // lock active staff account
         .mockResolvedValueOnce({ categoryId: 5, departmentId: 3 }); // Category
 
       qr.manager.exists.mockResolvedValue(false);
@@ -122,6 +124,10 @@ describe('ComplaintAssignmentService', () => {
       expect(qr.commitTransaction).toHaveBeenCalledOnce();
       expect(qr.release).toHaveBeenCalledOnce();
       expect(res.data.complaintStatus).toBe(ComplaintStatus.ASSIGNED);
+      expect(qr.manager.findOne).toHaveBeenCalledWith(User, {
+        where: { userId: staffProfile.userId },
+        lock: { mode: 'pessimistic_write' },
+      });
     });
 
     it('should throw ConflictException if complaint is not UNDER_REVIEW', async () => {
@@ -151,6 +157,11 @@ describe('ComplaintAssignmentService', () => {
           departmentId: 99,
           isAvailable: true,
           user: { isActive: true, role: Role.STAFF },
+        })
+        .mockResolvedValueOnce({
+          userId: 20,
+          isActive: true,
+          role: Role.STAFF,
         })
         .mockResolvedValueOnce({ categoryId: 5, departmentId: 3 });
 

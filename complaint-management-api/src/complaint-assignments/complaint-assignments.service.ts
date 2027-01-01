@@ -21,6 +21,7 @@ import { ComplaintStatus } from '../common/enums/complaint-status.enum.js';
 import { assertTransition } from '../common/utils/complaint-transition.js';
 import { Category } from '../categories/entities/category.entity.js';
 import { StaffProfile } from '../staff-profile/entities/staff-profile.entity.js';
+import { User } from '../users/entities/user.entity.js';
 import { ComplaintHistoryService } from '../complaint-history/complaint-history.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../common/enums/notification-type.enum.js';
@@ -126,7 +127,21 @@ export class ComplaintAssignmentService {
       await qr.commitTransaction();
       return {
         message: 'Complaint assigned successfully',
-        data: { ...assignment, complaintStatus: complaint.status },
+        data: {
+          assignmentId: assignment.assignmentId,
+          complaintId: assignment.complaintId,
+          staffProfileId: assignment.staffProfileId,
+          assignedById: assignment.assignedById,
+          status: assignment.status,
+          assignmentNote: assignment.assignmentNote,
+          rejectionReason: assignment.rejectionReason,
+          resolutionNote: assignment.resolutionNote,
+          assignedAt: assignment.assignedAt,
+          respondedAt: assignment.respondedAt,
+          completedAt: assignment.completedAt,
+          unassignedAt: assignment.unassignedAt,
+          complaintStatus: complaint.status,
+        },
       };
     } catch (err) {
       await qr.rollbackTransaction();
@@ -535,7 +550,7 @@ export class ComplaintAssignmentService {
     query: AssignmentQueryDto,
     ownStaffProfileId?: number,
   ) {
-    const { page = 1, limit = 10 } = query;
+    const { page, limit } = query;
     const qb = this.assignmentRepo
       .createQueryBuilder('a')
       .innerJoin('a.complaint', 'c')
@@ -626,7 +641,11 @@ export class ComplaintAssignmentService {
     if (!profile.isAvailable) {
       throw new BadRequestException('The staff member is not available');
     }
-    if (!profile.user.isActive || profile.user.role !== Role.STAFF) {
+    const user = await manager.findOne(User, {
+      where: { userId: profile.userId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!user || !user.isActive || user.role !== Role.STAFF) {
       throw new BadRequestException(
         'The staff member is not an active STAFF account',
       );
