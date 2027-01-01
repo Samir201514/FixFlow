@@ -8,9 +8,9 @@ body:
   type: json
   content: |-
     {
-      "name": "Karim Uddin",
-      "email": "karim.staff@gmail.com",
-      "password": "Str0ngP@$$w0rd",
-      "phone": "+8801234567891",
+      "name": "{{userName}}",
+      "email": "{{userEmail}}",
+      "password": "{{userPassword}}",
+      "phone": "{{userPhone}}",
       "role": "STAFF"
     }

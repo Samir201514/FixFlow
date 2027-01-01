@@ -1,7 +1,36 @@
 $kind: http-request
 method: GET
-url: '{{baseUrl}}/audit?page=1&limit=10&category={{auditCategory}}&action={{auditAction}}&actorId={{auditActorId}}&targetType={{auditTargetType}}&targetId={{auditTargetId}}&from={{auditFrom}}&to={{auditTo}}'
+url: '{{baseUrl}}/audit?page=1&limit=10'
 order: 2000
+queryParams:
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'
+  - key: category
+    value: '{{auditCategory}}'
+    description: Optional AuditCategory enum
+    disabled: true
+  - key: action
+    value: '{{auditAction}}'
+    disabled: true
+  - key: actorId
+    value: '{{auditActorId}}'
+    disabled: true
+  - key: targetType
+    value: '{{auditTargetType}}'
+    disabled: true
+  - key: targetId
+    value: '{{auditTargetId}}'
+    disabled: true
+  - key: from
+    value: '{{auditFrom}}'
+    description: ISO-8601 date/time
+    disabled: true
+  - key: to
+    value: '{{auditTo}}'
+    description: ISO-8601 date/time
+    disabled: true
 auth:
   type: bearer
   credentials:

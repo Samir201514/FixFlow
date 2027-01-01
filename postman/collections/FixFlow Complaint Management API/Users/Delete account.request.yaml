@@ -2,6 +2,7 @@ $kind: http-request
 method: DELETE
 url: '{{baseUrl}}/users/:id'
 order: 4000
+description: USER/STAFF may delete only their own account. ADMIN may delete another account but not their own. Staff accounts with ACTIVE or ACCEPTED assignments cannot be deleted.
 pathVariables:
   - key: id
-    value: '2'
+    value: '{{targetUserId}}'

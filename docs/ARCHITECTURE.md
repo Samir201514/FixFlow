@@ -70,7 +70,7 @@ The middleware sequence registered in `AppModule` is `RequestIdMiddleware` follo
 
 | Module | Responsibility represented by source |
 |---|---|
-| Auth | Registration, login, JWT profile, refresh/logout sessions, password changes, and OTP-verified password reset tokens |
+| Auth | Registration, login, JWT profile, refresh/logout sessions, password changes, OTP-verified password resets, and account self-reactivation |
 | Users | User account management |
 | Complaints | Complaint submission, lookup, review, update, confirmation, reopening, and catalog-tag association |
 | Complaint assignments | Assign, reassign, accept, reject, progress, resolve |
@@ -111,7 +111,7 @@ Configuration is loaded from `.env` by `ConfigModule`. `.env.example` and `src/c
 
 Authentication configuration includes `JWT_EXPIRES_IN` (default `15m`) and `REFRESH_TOKEN_TTL_DAYS` (default `7`). Refresh tokens are stored as SHA-256 hashes and use session-based rotation and revocation.
 
-The login route uses the default `ThrottlerGuard` configuration (five requests per IP address per 60 seconds); the authentication service also locks accounts for 15 minutes after five incorrect passwords in a 15-minute window.
+The login route and public password-reset/account-reactivation OTP routes use the existing `ThrottlerGuard` configuration (five requests per IP address per 60 seconds); the authentication service also locks accounts for 15 minutes after five incorrect passwords in a 15-minute window.
 
 Password reset email delivery uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. OTP values are hashed with `OTP_HASH_SECRET`, stored in `password_reset_otps`, expire after five minutes, and are consumed after successful verification or five failed attempts. Verification issues a one-time reset token whose hash is stored in `password_reset_tokens`; the token expires after five minutes and is consumed when used to reset the password.
 
