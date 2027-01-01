@@ -96,6 +96,13 @@ describe('Security, Authorization & Core Workflows (Supertest)', () => {
       .fn()
       .mockResolvedValue({ message: 'Your Password Has Changed Successfully.' }),
     forgotPassword: vi.fn().mockResolvedValue({ message: 'Sent' }),
+    requestAccountReactivation: vi
+      .fn()
+      .mockResolvedValue({ message: 'Reactivation instructions sent' }),
+    reactivateAccountWithOtp: vi.fn().mockResolvedValue({
+      message: 'Account reactivated. Please log in again.',
+      data: { userId: 3, isActive: true },
+    }),
     verifyResetOtp: vi
       .fn()
       .mockResolvedValue({ message: 'Verified', data: { resetToken: 'tok' } }),
@@ -274,6 +281,37 @@ describe('Security, Authorization & Core Workflows (Supertest)', () => {
         .expect(200);
     });
 
+    it('exposes account reactivation OTP routes publicly and validates their DTOs', async () => {
+      mockAuthService.requestAccountReactivation.mockClear();
+      mockAuthService.reactivateAccountWithOtp.mockClear();
+
+      await request(app.getHttpServer())
+        .post('/auth/reactivation/request')
+        .send({ email: 'user@fixflow.test' })
+        .expect(200);
+
+      expect(mockAuthService.requestAccountReactivation).toHaveBeenCalledWith({
+        email: 'user@fixflow.test',
+      });
+
+      await request(app.getHttpServer())
+        .post('/auth/reactivation/verify')
+        .send({ email: 'user@fixflow.test', otp: '12345' })
+        .expect(200);
+
+      expect(mockAuthService.reactivateAccountWithOtp).toHaveBeenCalledWith({
+        email: 'user@fixflow.test',
+        otp: '12345',
+      });
+
+      await request(app.getHttpServer())
+        .post('/auth/reactivation/verify')
+        .send({ email: 'user@fixflow.test', otp: '12', userId: 3 })
+        .expect(400);
+
+      expect(mockAuthService.reactivateAccountWithOtp).toHaveBeenCalledTimes(1);
+    });
+
     it('rejects protected endpoints without JWT with 401', async () => {
       await request(app.getHttpServer()).get('/auth/profile').expect(401);
       await request(app.getHttpServer()).get('/complaints').expect(401);
@@ -285,6 +323,50 @@ describe('Security, Authorization & Core Workflows (Supertest)', () => {
   });
 
   describe('Role-Based Access Control', () => {
+    it.each([
+      {
+        role: UserRoles.USER,
+        userId: 3,
+        token: () => userToken,
+        bodyRole: UserRoles.ADMIN,
+      },
+      {
+        role: UserRoles.STAFF,
+        userId: 2,
+        token: () => staffToken,
+        bodyRole: UserRoles.USER,
+      },
+    ])(
+      'allows $role to update their own status using authenticated identity',
+      async ({ role, userId, token, bodyRole }) => {
+        mockUsersService.updateUserStatus.mockClear();
+
+        await request(app.getHttpServer())
+          .patch(`/users/${userId}/status`)
+          .set('Authorization', `Bearer ${token()}`)
+          .send({ isActive: false, role: bodyRole })
+          .expect(200);
+
+        expect(mockUsersService.updateUserStatus).toHaveBeenCalledWith(
+          userId,
+          { isActive: false, role: bodyRole },
+          expect.objectContaining({ userId, role }),
+        );
+      },
+    );
+
+    it('rejects a client-supplied actor ID in the status request body', async () => {
+      mockUsersService.updateUserStatus.mockClear();
+
+      await request(app.getHttpServer())
+        .patch('/users/3/status')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ isActive: false, userId: 1 })
+        .expect(400);
+
+      expect(mockUsersService.updateUserStatus).not.toHaveBeenCalled();
+    });
+
     it('restricts /audit endpoints to ADMIN only', async () => {
       await request(app.getHttpServer())
         .get('/audit')
@@ -334,21 +416,35 @@ describe('Security, Authorization & Core Workflows (Supertest)', () => {
         .expect(201);
     });
 
-    it('restricts user deletion to ADMIN', async () => {
-      await request(app.getHttpServer())
-        .delete('/users/5')
-        .set('Authorization', `Bearer ${userToken}`)
-        .expect(403);
+    it('allows self-deletion routes for USER/STAFF and ADMIN deletion of another account', async () => {
+      mockUsersService.removeUser.mockClear();
 
       await request(app.getHttpServer())
-        .delete('/users/5')
+        .delete('/users/3')
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(200);
+      expect(mockUsersService.removeUser).toHaveBeenCalledWith(
+        3,
+        expect.objectContaining({ userId: 3, role: UserRoles.USER }),
+      );
+
+      await request(app.getHttpServer())
+        .delete('/users/2')
         .set('Authorization', `Bearer ${staffToken}`)
-        .expect(403);
+        .expect(200);
+      expect(mockUsersService.removeUser).toHaveBeenCalledWith(
+        2,
+        expect.objectContaining({ userId: 2, role: UserRoles.STAFF }),
+      );
 
       await request(app.getHttpServer())
         .delete('/users/5')
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
+      expect(mockUsersService.removeUser).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({ userId: 1, role: UserRoles.ADMIN }),
+      );
     });
 
     it('enforces role boundaries on complaint and assignment endpoints', async () => {
