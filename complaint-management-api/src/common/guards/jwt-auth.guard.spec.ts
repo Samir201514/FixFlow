@@ -14,8 +14,9 @@ function createMockContext(): ExecutionContext {
 
 describe('JwtAuthGuard', () => {
   it('allows @Public() routes without calling Passport AuthGuard', () => {
+    const getAllAndOverrideMock = vi.fn().mockReturnValue(true);
     const reflector = {
-      getAllAndOverride: vi.fn().mockReturnValue(true),
+      getAllAndOverride: getAllAndOverrideMock,
     } as unknown as Reflector;
     const guard = new JwtAuthGuard(reflector);
     const context = createMockContext();
@@ -28,7 +29,7 @@ describe('JwtAuthGuard', () => {
     );
 
     expect(guard.canActivate(context)).toBe(true);
-    expect(reflector.getAllAndOverride).toHaveBeenCalledWith(IS_PUBLIC_KEY, [
+    expect(getAllAndOverrideMock).toHaveBeenCalledWith(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
@@ -38,8 +39,9 @@ describe('JwtAuthGuard', () => {
   });
 
   it('delegates protected routes to Passport AuthGuard("jwt")', () => {
+    const getAllAndOverrideMock = vi.fn().mockReturnValue(false);
     const reflector = {
-      getAllAndOverride: vi.fn().mockReturnValue(false),
+      getAllAndOverride: getAllAndOverrideMock,
     } as unknown as Reflector;
     const guard = new JwtAuthGuard(reflector);
     const context = createMockContext();

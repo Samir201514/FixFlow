@@ -13,6 +13,12 @@ import type { StaffProfile } from '../../staff-profile/entities/staff-profile.en
 import type { User } from '../../users/entities/user.entity.js';
 
 @Entity('complaint_assignments')
+@Index('IDX_complaint_assignments_complaint_id', ['complaintId'])
+@Index('IDX_complaint_assignments_staff_assigned', [
+  'staffProfileId',
+  'assignedAt',
+  'assignmentId',
+])
 @Index('uq_one_active_assignment', ['complaintId'], {
   unique: true,
   where: `"status" IN ('ACTIVE', 'ACCEPTED')`,

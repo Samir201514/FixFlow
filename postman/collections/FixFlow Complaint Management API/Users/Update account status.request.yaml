@@ -2,9 +2,10 @@ $kind: http-request
 method: PATCH
 url: '{{baseUrl}}/users/:id/status'
 order: 3100
+description: USER/STAFF may deactivate only their own account. ADMIN may change another account's status but not their own. Self-reactivation uses the public email OTP requests in Auth.
 pathVariables:
   - key: id
-    value: '2'
+    value: '{{targetUserId}}'
 headers:
   Content-Type: application/json
 body:

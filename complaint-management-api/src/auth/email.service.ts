@@ -13,6 +13,38 @@ export class EmailService {
   constructor(private readonly configService: ConfigService) {}
 
   async sendPasswordResetOtp(email: string, otp: string): Promise<void> {
+    await this.sendOtp(
+      email,
+      otp,
+      'password reset',
+      'FixFlow Password Reset OTP',
+      'FixFlow Password Reset',
+      'Use the following OTP to reset your password:',
+    );
+  }
+
+  async sendAccountReactivationOtp(
+    email: string,
+    otp: string,
+  ): Promise<void> {
+    await this.sendOtp(
+      email,
+      otp,
+      'account reactivation',
+      'FixFlow Account Reactivation OTP',
+      'FixFlow Account Reactivation',
+      'Use the following OTP to reactivate your account:',
+    );
+  }
+
+  private async sendOtp(
+    email: string,
+    otp: string,
+    purpose: string,
+    subject: string,
+    heading: string,
+    instructions: string,
+  ): Promise<void> {
     const transporter = nodemailer.createTransport({
       host: this.configService.getOrThrow<string>('SMTP_HOST'),
       port: this.configService.getOrThrow<number>('SMTP_PORT'),
@@ -27,18 +59,18 @@ export class EmailService {
       await transporter.sendMail({
         from: this.configService.getOrThrow<string>('SMTP_FROM'),
         to: email,
-        subject: 'FixFlow Password Reset OTP',
+        subject,
         text: [
-          `Your FixFlow password reset OTP is: ${otp}`,
+          `Your FixFlow ${purpose} OTP is: ${otp}`,
           '',
           'This OTP expires in 5 minutes.',
-          'If you did not request a password reset, you can ignore this email.',
+          `If you did not request ${purpose}, you can ignore this email.`,
           'Do not share this OTP with anyone.',
         ].join('\n'),
         html: `
           <div style="font-family: Arial, sans-serif; line-height: 1.6;">
-            <h2>FixFlow Password Reset</h2>
-            <p>Use the following OTP to reset your password:</p>
+            <h2>${heading}</h2>
+            <p>${instructions}</p>
             <h1 style="letter-spacing: 6px;">${otp}</h1>
             <p>This OTP expires in <strong>5 minutes</strong>.</p>
             <p>If you did not request this, ignore this email.</p>
@@ -47,9 +79,9 @@ export class EmailService {
         `,
       });
     } catch (error) {
-      this.logger.error('Failed to send password reset email', error);
+      this.logger.error(`Failed to send ${purpose} email`, error);
       throw new InternalServerErrorException(
-        'Unable to send password reset email',
+        `Unable to send ${purpose} email`,
       );
     } finally {
       transporter.close();

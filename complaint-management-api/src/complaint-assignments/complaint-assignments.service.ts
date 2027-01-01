@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
@@ -20,12 +21,15 @@ import { ComplaintStatus } from '../common/enums/complaint-status.enum.js';
 import { assertTransition } from '../common/utils/complaint-transition.js';
 import { Category } from '../categories/entities/category.entity.js';
 import { StaffProfile } from '../staff-profile/entities/staff-profile.entity.js';
+import { User } from '../users/entities/user.entity.js';
 import { ComplaintHistoryService } from '../complaint-history/complaint-history.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { NotificationType } from '../common/enums/notification-type.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
 import { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 import { paginate } from '../common/pagination/pagination.util.js';
+import { AuditService } from '../audit/audit.service.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
 
 const ACTIVE_STATUSES = [AssignmentStatus.ACTIVE, AssignmentStatus.ACCEPTED];
 
@@ -39,6 +43,7 @@ export class ComplaintAssignmentService {
     private readonly dataSource: DataSource,
     private readonly historyService: ComplaintHistoryService,
     private readonly notificationsService: NotificationsService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
   async assign(dto: AssignComplaintDto, admin: IAuthUser) {
     const qr = this.dataSource.createQueryRunner();
@@ -102,10 +107,41 @@ export class ComplaintAssignmentService {
           message: `You were assigned complaint ${complaint.trackingCode}.`,
         },
       ]);
+      await this.auditService?.record(
+        {
+          category: AuditCategory.ASSIGNMENT,
+          action: 'COMPLAINT_ASSIGNED',
+          actorId: admin.userId,
+          actorRole: admin.role,
+          targetType: 'ComplaintAssignment',
+          targetId: assignment.assignmentId,
+          metadata: {
+            complaintId: complaint.complaintId,
+            staffProfileId: profile.staffProfileId,
+            oldStatus,
+            newStatus: ComplaintStatus.ASSIGNED,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return {
         message: 'Complaint assigned successfully',
-        data: { ...assignment, complaintStatus: complaint.status },
+        data: {
+          assignmentId: assignment.assignmentId,
+          complaintId: assignment.complaintId,
+          staffProfileId: assignment.staffProfileId,
+          assignedById: assignment.assignedById,
+          status: assignment.status,
+          assignmentNote: assignment.assignmentNote,
+          rejectionReason: assignment.rejectionReason,
+          resolutionNote: assignment.resolutionNote,
+          assignedAt: assignment.assignedAt,
+          respondedAt: assignment.respondedAt,
+          completedAt: assignment.completedAt,
+          unassignedAt: assignment.unassignedAt,
+          complaintStatus: complaint.status,
+        },
       };
     } catch (err) {
       await qr.rollbackTransaction();
@@ -188,6 +224,23 @@ export class ComplaintAssignmentService {
         });
       }
       await this.notificationsService.createMany(qr.manager, notifications);
+      await this.auditService?.record(
+        {
+          category: AuditCategory.ASSIGNMENT,
+          action: 'COMPLAINT_REASSIGNED',
+          actorId: admin.userId,
+          actorRole: admin.role,
+          targetType: 'ComplaintAssignment',
+          targetId: newRow.assignmentId,
+          metadata: {
+            complaintId: complaint.complaintId,
+            previousAssignmentId: oldRow.assignmentId,
+            previousStaffProfileId: oldRow.staffProfileId,
+            newStaffProfileId: newProfile.staffProfileId,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return { message: 'Complaint reassigned successfully', data: newRow };
     } catch (err) {
@@ -242,6 +295,22 @@ export class ComplaintAssignmentService {
           message: `The assignment for complaint ${complaint.trackingCode} was accepted.`,
         },
       ]);
+      await this.auditService?.record(
+        {
+          category: AuditCategory.ASSIGNMENT,
+          action: 'ASSIGNMENT_ACCEPTED',
+          actorId: user.userId,
+          actorRole: user.role,
+          targetType: 'ComplaintAssignment',
+          targetId: assignment.assignmentId,
+          metadata: {
+            complaintId: complaint.complaintId,
+            oldStatus,
+            newStatus: ComplaintStatus.IN_PROGRESS,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return { message: 'Assignment accepted', data: assignment };
     } catch (err) {
@@ -292,6 +361,23 @@ export class ComplaintAssignmentService {
           message: `The assignment for complaint ${complaint.trackingCode} was rejected: ${dto.reason}`,
         },
       ]);
+      await this.auditService?.record(
+        {
+          category: AuditCategory.ASSIGNMENT,
+          action: 'ASSIGNMENT_REJECTED',
+          actorId: user.userId,
+          actorRole: user.role,
+          targetType: 'ComplaintAssignment',
+          targetId: assignment.assignmentId,
+          metadata: {
+            complaintId: complaint.complaintId,
+            oldStatus,
+            newStatus: ComplaintStatus.UNDER_REVIEW,
+            reason: dto.reason,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return { message: 'Assignment rejected', data: assignment };
     } catch (err) {
@@ -335,6 +421,21 @@ export class ComplaintAssignmentService {
           message: `Update on ${complaint.trackingCode}: ${dto.remarks}`,
         },
       ]);
+      await this.auditService?.record(
+        {
+          category: AuditCategory.ASSIGNMENT,
+          action: 'ASSIGNMENT_PROGRESS_UPDATED',
+          actorId: user.userId,
+          actorRole: user.role,
+          targetType: 'ComplaintAssignment',
+          targetId: assignment.assignmentId,
+          metadata: {
+            complaintId: complaint.complaintId,
+            remarksLength: dto.remarks.length,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return { message: 'Progress updated', data: null };
     } catch (err) {
@@ -385,6 +486,22 @@ export class ComplaintAssignmentService {
           message: `Your complaint ${complaint.trackingCode} is resolved. Please confirm or reopen it.`,
         },
       ]);
+      await this.auditService?.record(
+        {
+          category: AuditCategory.ASSIGNMENT,
+          action: 'ASSIGNMENT_RESOLVED',
+          actorId: user.userId,
+          actorRole: user.role,
+          targetType: 'ComplaintAssignment',
+          targetId: assignment.assignmentId,
+          metadata: {
+            complaintId: complaint.complaintId,
+            oldStatus,
+            newStatus: ComplaintStatus.RESOLVED,
+          },
+        },
+        qr.manager,
+      );
       await qr.commitTransaction();
       return { message: 'Complaint resolved', data: assignment };
     } catch (err) {
@@ -433,7 +550,7 @@ export class ComplaintAssignmentService {
     query: AssignmentQueryDto,
     ownStaffProfileId?: number,
   ) {
-    const { page = 1, limit = 10 } = query;
+    const { page, limit } = query;
     const qb = this.assignmentRepo
       .createQueryBuilder('a')
       .innerJoin('a.complaint', 'c')
@@ -524,7 +641,11 @@ export class ComplaintAssignmentService {
     if (!profile.isAvailable) {
       throw new BadRequestException('The staff member is not available');
     }
-    if (!profile.user.isActive || profile.user.role !== Role.STAFF) {
+    const user = await manager.findOne(User, {
+      where: { userId: profile.userId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!user || !user.isActive || user.role !== Role.STAFF) {
       throw new BadRequestException(
         'The staff member is not an active STAFF account',
       );

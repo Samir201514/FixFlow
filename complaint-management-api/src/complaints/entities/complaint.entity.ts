@@ -25,9 +25,9 @@ import type { Notification } from '../../notifications/entities/notification.ent
 import type { Feedback } from '../../feedback/entities/feedback.entity.js';
 
 @Entity('complaints')
-@Index(['reporterId', 'status'])
-@Index(['status', 'priority'])
-@Index(['categoryId'])
+@Index('IDX_complaints_reporter_status', ['reporterId', 'status'])
+@Index('IDX_complaints_status_priority', ['status', 'priority'])
+@Index('IDX_complaints_category', ['categoryId'])
 export class Complaint {
   @PrimaryGeneratedColumn()
   complaintId: number;

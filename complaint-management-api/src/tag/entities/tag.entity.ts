@@ -12,7 +12,7 @@ export class Tag {
   @PrimaryGeneratedColumn()
   tagId: number;
 
-  @Column({ length: 50, unique: true })
+  @Column({ type: 'citext', unique: true })
   name: string;
 
   @Column({ type: 'text', nullable: true })

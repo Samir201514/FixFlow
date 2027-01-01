@@ -24,6 +24,7 @@ The following entities are present in the source snapshot.
 | User | Accounts and roles | One-to-one StaffProfile; one-to-many Complaints, Notifications, and RefreshTokens |
 | RefreshToken (`refresh_tokens`) | Rotating refresh-token sessions | Many belong to one User; stores session ID, token hash, expiry, use/revoke timestamps, and optional user agent |
 | PasswordResetOtp (`password_reset_otps`) | Password-reset OTP state | One-to-one with User; stores an OTP hash, expiry, resend cooldown, failed attempts, and used timestamp |
+| PasswordResetToken (`password_reset_tokens`) | One-time password-reset authorization after OTP verification | One-to-one with User; stores a token hash, expiry, and used timestamp |
 | Department (`departments`) | Organizational department | Optional department head User; many StaffProfiles and Categories |
 | StaffProfile | Staff employment/profile record | One User; belongs to one Department; many ComplaintAssignments |
 | Category | Complaint classification and default priority | Belongs to Department; many Complaints |
@@ -35,7 +36,7 @@ The following entities are present in the source snapshot.
 | Tag | Tag catalogue | Many-to-many relationship with Complaints |
 | Notification | User notification and read state | Belongs to User; optionally references Complaint |
 | Feedback | Feedback for a complaint | One-to-one Complaint relationship |
-| Audit | Intended audit record | Empty class in this snapshot; no mapped table fields are defined |
+| Audit (`audit_logs`) | Persistent audit event log | Stores `auditId`, `category` (`AuditCategory`), `action`, `actorId`, `actorRole`, `targetType`, `targetId`, `metadata` (`jsonb`), and `createdAt` |
 
 ### Complaint attachment persistence
 
@@ -49,6 +50,7 @@ Indexes cover `complaintId` and `uploaderId` so complaint and uploader filtered 
 Department
   |-- StaffProfile -- User
   |       |             +-- PasswordResetOtp
+  |       |             +-- PasswordResetToken
   |       |
   |       +-- ComplaintAssignment -- Complaint -- User (reporter)
   |                                  |   |
@@ -116,8 +118,17 @@ The canonical enum definitions are in `src/common/enums/`, `src/complaints/enums
 
 ## 6. Schema limitations and verification
 
-- The audit entity is currently `export class Audit {}` and does not define a TypeORM `@Entity` or columns.
+- `AuditLog` (`audit_logs`) defines `@Entity('audit_logs')` with indexes on `(category, createdAt)`, `(actorId, createdAt)`, and `(targetType, targetId)`.
 - The legacy `complaint_tags` schema used an association-row ID and copied `tagName`; the live migration source table must match that reviewed shape.
-- `synchronize: true` is currently configured in `src/app.module.ts`; migration registration is commented out in the same startup configuration. This is a development-oriented setting and should be replaced with a controlled migration workflow for production.
+- `synchronize: true` is currently configured in `src/app.module.ts`. The standalone TypeORM DataSource contains explicit migrations, but application startup does not enable migration execution. The synchronization setting remains development-oriented and must be replaced with a controlled migration workflow for production.
 - This document describes entity metadata, not a live database inspection. Actual deployed schema may differ.
 - This repository has no baseline migration for creating all tables in a new empty database; the added migration upgrades an existing legacy schema only.
+- The standalone DataSource registers `1798588800000-DirectComplaintTagManyToMany`, `1800000000000-CreateAuditLogs`, and `1800000001000-AddQueryIndexes`.
+- `1800000000000-CreateAuditLogs` creates the `audit_logs` table, `audit_logs_category_enum`, and audit indexes. It must be run against databases that do not already have this table before production deployment.
+- The Audit migration adopts an existing matching table and enum without recreating or deleting data. If only the enum exists, it creates the table using the existing enum. If the table exists without the enum, or if the table/enum schema differs from the entity, it fails with an actionable error and makes no data-destructive changes.
+- `1800000001000-AddQueryIndexes` adds indexes for staff-profile department lookups, complaint-assignment lookup/listing, and complaint attachment listing. The new `(complaintId, uploadedAt)` index supports the ordered attachment list; the existing attachment-only `complaintId` index is retained because no live plan or usage evidence is available to justify removing it.
+- The same index migration adds unique expression indexes on `LOWER(name)` for tags and departments, and on `(department_id, LOWER(name))` for categories. Before creating them it checks for existing case-insensitive duplicates and aborts without changing rows if any exist. The existing case-sensitive unique constraints remain in place; they are redundant for uniqueness once the expression indexes exist, but are retained for compatibility and rollback safety.
+- The new index migration uses ordinary transactional `CREATE INDEX`, consistent with the standalone DataSource's `migrationsTransactionMode: 'all'`. Schedule it for a maintenance window: index construction may block writes on the affected tables. It leaves existing indexes intact. The migration has not been applied to any database as part of this work.
+- The added indexes are represented in entity metadata with explicit names. The three audit index names also match their migration names. The case-insensitive expression indexes use `synchronize: false` metadata because TypeORM cannot create their expressions; the migration is their sole creator.
+- The migration intentionally does not use `IF NOT EXISTS`: a same-name index collision must be inspected rather than silently adopted, since rollback must only remove indexes created by this migration. Apply the migration before deploying code whose entity metadata can create these indexes through synchronization. Production migrations are not fully controlled until synchronization is disabled for production and the full schema has a reviewed migration baseline.
+- The migration tests use a mocked `QueryRunner`; this repository has no dedicated PostgreSQL test database configuration. PostgreSQL execution plans, index sizes, and usage statistics remain unverified.

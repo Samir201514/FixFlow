@@ -23,6 +23,7 @@ import { Roles } from '../common/decorators/roles.decorator.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { FindUserDto } from './dto/find-user.dto.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 
 @ApiBearerAuth()
 @Controller('users')
@@ -36,8 +37,11 @@ export class UsersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Admin access required' })
   @ApiResponse({ status: 409, description: 'Email already registered' })
-  createUser(@Body() createUserDto: CreateUserDto) {
-    return this.usersService.createUser(createUserDto);
+  createUser(
+    @Body() createUserDto: CreateUserDto,
+    @CurrentUser() actor: IAuthUser,
+  ) {
+    return this.usersService.createUser(createUserDto, actor);
   }
 
   @Get('filter')
@@ -91,17 +95,20 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @Roles(UserRoles.ADMIN)
-  @ApiOperation({ summary: 'Deactivate and delete a user' })
+  @ApiOperation({ summary: 'Soft-delete an account according to role rules' })
   @ApiParam({ name: 'id', type: Number, example: 1 })
   @ApiResponse({ status: 200, description: 'User deleted successfully' })
   @ApiResponse({ status: 400, description: 'Invalid user ID' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  @ApiResponse({ status: 403, description: 'Admin access required' })
+  @ApiResponse({
+    status: 403,
+    description: 'USER/STAFF may only delete their own account',
+  })
   @ApiResponse({ status: 404, description: 'User not found' })
   @ApiResponse({
     status: 409,
-    description: 'Cannot delete yourself or a user with active assignments',
+    description:
+      'ADMIN cannot delete their own account; staff with ACTIVE or ACCEPTED assignments cannot be deleted',
   })
   removeUser(
     @Param('id', ParseIntPipe) id: number,
@@ -111,18 +118,24 @@ export class UsersController {
   }
 
   @Patch(':id/status')
-  @Roles(UserRoles.ADMIN)
-  @ApiOperation({ summary: 'Activate or deactivate a user account' })
+    @ApiOperation({
+      summary: 'Deactivate an account or change another account status as ADMIN',
+    })
   @ApiParam({ name: 'id', type: Number, example: 1 })
   @ApiResponse({
     status: 200,
     description: 'Account status updated successfully',
   })
-  @ApiResponse({ status: 403, description: 'Admin access required' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'USER/STAFF may only deactivate their own account; self-reactivation requires email OTP',
+  })
   @ApiResponse({ status: 404, description: 'User not found' })
   @ApiResponse({
     status: 409,
-    description: 'Account already has the requested status',
+    description:
+      'Account already has the requested status or an administrator attempted to change their own status',
   })
   updateUserStatus(
     @Param('id', ParseIntPipe) id: number,

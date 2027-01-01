@@ -2,6 +2,8 @@ $kind: http-request
 method: POST
 url: '{{baseUrl}}/auth/refresh'
 order: 2500
+auth:
+  type: noauth
 headers:
   Content-Type: application/json
 body:

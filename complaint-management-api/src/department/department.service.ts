@@ -36,7 +36,7 @@ export class DepartmentsService {
   async create(dto: CreateDepartmentDto) {
     const count = await this.departmentRepo
       .createQueryBuilder('d')
-      .where('LOWER(d.name) = LOWER(:name)', { name: dto.name })
+      .where('d.name = :name', { name: dto.name })
       .getCount();
 
     if (count > 0) {
@@ -115,7 +115,7 @@ export class DepartmentsService {
     if (dto.name !== undefined && dto.name !== department.name) {
       const count = await this.departmentRepo
         .createQueryBuilder('d')
-        .where('LOWER(d.name) = LOWER(:name)', { name: dto.name })
+        .where('d.name = :name', { name: dto.name })
         .andWhere('d.departmentId != :id', { id })
         .getCount();
 

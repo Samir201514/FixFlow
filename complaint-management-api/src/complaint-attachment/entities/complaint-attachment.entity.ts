@@ -11,8 +11,8 @@ import { Complaint } from '../../complaints/entities/complaint.entity.js';
 import { User } from '../../users/entities/user.entity.js';
 
 @Entity('complaint_attachments')
-@Index(['complaintId'])
-@Index(['uploaderId'])
+@Index('IDX_attachments_complaint_uploaded', ['complaintId', 'uploadedAt'])
+@Index('IDX_attachments_uploader', ['uploaderId'])
 export class ComplaintAttachment {
   @PrimaryGeneratedColumn()
   attachmentId: number;

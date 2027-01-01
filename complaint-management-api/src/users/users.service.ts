@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -17,19 +18,22 @@ import { ComplaintAssignment } from '../complaint-assignments/entities/complaint
 import { FindUserDto } from './dto/find-user.dto.js';
 import { UserRoles } from '../common/enums/user-roles.enum.js';
 import { paginate } from '../common/pagination/pagination.util.js';
+import { AuditService } from '../audit/audit.service.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
+import type { IAuthUser } from '../common/interfaces/auth-user.interface.js';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User) private readonly userRepo: Repository<User>,
-    @InjectRepository(Department)
-    private readonly departmentRepo: Repository<Department>,
-    @InjectRepository(ComplaintAssignment)
-    private readonly complaintAssignmentRepo: Repository<ComplaintAssignment>,
     private readonly configService: ConfigService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
-  async createUser(createUserDto: CreateUserDto): Promise<{
+  async createUser(
+    createUserDto: CreateUserDto,
+    actor?: IAuthUser,
+  ): Promise<{
     message: string;
     data: {
       userId: number;
@@ -58,9 +62,30 @@ export class UsersService {
       this.configService.getOrThrow<number>('BCRYPT_ROUNDS'),
     );
 
-    const create = await this.userRepo.create({ ...createUserDto });
+    const create = this.userRepo.create({
+      name: createUserDto.name,
+      email: createUserDto.email,
+      password: createUserDto.password,
+      phone: createUserDto.phone,
+      role: createUserDto.role,
+    });
     try {
       const user = await this.userRepo.save(create);
+      if (actor?.role === UserRoles.ADMIN) {
+        await this.auditService?.recordSafe({
+          category: AuditCategory.USER,
+          action: 'USER_CREATED',
+          actorId: actor.userId,
+          actorRole: actor.role,
+          targetType: 'User',
+          targetId: user.userId,
+          metadata: {
+            name: user.name,
+            role: user.role,
+            isActive: user.isActive,
+          },
+        });
+      }
       return {
         message: `User created successfully`,
         data: {
@@ -199,6 +224,12 @@ export class UsersService {
       throw new ForbiddenException('Only an admin can change role or status');
     }
 
+    if (actor.role !== UserRoles.ADMIN && dto.password !== undefined) {
+      throw new ForbiddenException(
+        'Use /auth/change-password to change your own password',
+      );
+    }
+
     if (
       actor.role === UserRoles.ADMIN &&
       actor.userId === id &&
@@ -215,6 +246,9 @@ export class UsersService {
       throw new ConflictException('Remove the staff profile first');
     }
 
+    const oldRole = user.role;
+    const oldIsActive = user.isActive;
+
     const { password, ...userData } = dto;
 
     Object.assign(user, userData);
@@ -228,7 +262,38 @@ export class UsersService {
 
     const updatedUser = await this.userRepo.save(user);
 
-    const { password: removedPassword, ...withoutPassUser } = updatedUser;
+    if (dto.role !== undefined && dto.role !== oldRole) {
+      await this.auditService?.recordSafe({
+        category: AuditCategory.ADMIN,
+        action: 'USER_ROLE_CHANGED',
+        actorId: actor.userId,
+        actorRole: actor.role,
+        targetType: 'User',
+        targetId: updatedUser.userId,
+        metadata: { oldRole, newRole: updatedUser.role },
+      });
+    } else if (dto.isActive !== undefined && dto.isActive !== oldIsActive) {
+      await this.auditService?.recordSafe({
+        category: AuditCategory.ADMIN,
+        action: 'USER_STATUS_CHANGED',
+        actorId: actor.userId,
+        actorRole: actor.role,
+        targetType: 'User',
+        targetId: updatedUser.userId,
+        metadata: { oldIsActive, newIsActive: updatedUser.isActive },
+      });
+    } else {
+      await this.auditService?.recordSafe({
+        category: AuditCategory.USER,
+        action: 'USER_UPDATED',
+        actorId: actor.userId,
+        actorRole: actor.role,
+        targetType: 'User',
+        targetId: updatedUser.userId,
+      });
+    }
+
+    const { password: _removedPassword, ...withoutPassUser } = updatedUser;
 
     return {
       message: 'User updated successfully',
@@ -240,43 +305,65 @@ export class UsersService {
     id: number,
     actor: { userId: number; role: UserRoles },
   ): Promise<{ message: string; data: null }> {
-    const user = await this.userRepo.findOne({
-      where: { userId: id },
+    const isAdmin = actor.role === UserRoles.ADMIN;
+    if (
+      !isAdmin &&
+      actor.role !== UserRoles.USER &&
+      actor.role !== UserRoles.STAFF
+    ) {
+      throw new ForbiddenException();
+    }
+
+    if (!isAdmin && actor.userId !== id) {
+      throw new ForbiddenException('You can only delete your own account');
+    }
+
+    const user = await this.userRepo.manager.transaction(async (manager) => {
+      const user = await manager.findOne(User, {
+        where: { userId: id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!user) {
+        throw new NotFoundException('User not found');
+      }
+
+      if (isAdmin && actor.userId === id) {
+        throw new ConflictException('You cannot delete your own account');
+      }
+
+      const assignment = await manager
+        .createQueryBuilder(ComplaintAssignment, 'assignment')
+        .innerJoin('assignment.staffProfile', 'staffProfile')
+        .where('staffProfile.userId = :id', { id })
+        .andWhere('assignment.status IN (:...statuses)', {
+          statuses: ['ACTIVE', 'ACCEPTED'],
+        })
+        .getOne();
+
+      if (assignment) {
+        throw new ConflictException('The Staff Member has active assignments');
+      }
+
+      await manager.update(
+        Department,
+        { departmentHeadId: user.userId },
+        { departmentHeadId: null },
+      );
+      await manager.update(User, user.userId, { isActive: false });
+      await manager.softDelete(User, user.userId);
+      return user;
     });
 
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
-    if (actor.userId === id) {
-      throw new ConflictException('You cannot delete your own account');
-    }
-
-    if (actor.role !== UserRoles.ADMIN) {
-      throw new ConflictException('Only Admin can delete account');
-    }
-
-    const assignment = await this.complaintAssignmentRepo
-      .createQueryBuilder('assignment')
-      .innerJoin('assignment.staffProfile', 'staffProfile')
-      .where('staffProfile.userId = :id', { id })
-      .andWhere('assignment.status IN (:...statuses)', {
-        statuses: ['ACTIVE', 'ACCEPTED'],
-      })
-      .getOne();
-
-    if (assignment) {
-      throw new ConflictException('The Staff Member has active assignments');
-    }
-
-    await this.departmentRepo.update(
-      { departmentHeadId: id },
-      { departmentHeadId: null },
-    );
-
-    await this.userRepo.update(id, { isActive: false });
-
-    await this.userRepo.softDelete(id);
+    await this.auditService?.recordSafe({
+      category: isAdmin ? AuditCategory.ADMIN : AuditCategory.USER,
+      action: 'USER_DELETED',
+      actorId: actor.userId,
+      actorRole: actor.role,
+      targetType: 'User',
+      targetId: user.userId,
+      metadata: { targetRole: user.role },
+    });
 
     return {
       message: `User with ${id} Deleted successfully`,
@@ -296,16 +383,28 @@ export class UsersService {
       throw new BadRequestException('isActive is required');
     }
 
-    const user = await this.userRepo.findOne({
-      where: { userId: id },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
+    const isAdmin = actor.role === UserRoles.ADMIN;
+    if (
+      !isAdmin &&
+      actor.role !== UserRoles.USER &&
+      actor.role !== UserRoles.STAFF
+    ) {
+      throw new ForbiddenException();
     }
 
-    if (actor.userId === id && dto.isActive === false) {
-      throw new ConflictException('You cannot deactivate your own account');
+    if (!isAdmin && actor.userId !== id) {
+      throw new ForbiddenException(
+        'You can only change your own account status',
+      );
+    }
+
+    const user = await this.userRepo.findOne({
+      where: { userId: id },
+      withDeleted: false,
+    });
+
+    if (!user || user.deletedAt) {
+      throw new NotFoundException('User not found');
     }
 
     if (user.isActive === dto.isActive) {
@@ -314,9 +413,30 @@ export class UsersService {
       );
     }
 
-    user.isActive = dto.isActive!;
+    if (isAdmin && actor.userId === id) {
+      throw new ConflictException('You cannot change your own account status');
+    }
+
+    if (!isAdmin && dto.isActive) {
+      throw new ForbiddenException(
+        'Use the account reactivation OTP flow to reactivate your account',
+      );
+    }
+
+    const oldIsActive = user.isActive;
+    user.isActive = dto.isActive;
 
     await this.userRepo.save(user);
+
+    await this.auditService?.recordSafe({
+      category: isAdmin ? AuditCategory.ADMIN : AuditCategory.USER,
+      action: 'USER_STATUS_CHANGED',
+      actorId: actor.userId,
+      actorRole: actor.role,
+      targetType: 'User',
+      targetId: user.userId,
+      metadata: { oldIsActive, newIsActive: user.isActive },
+    });
 
     return {
       message: `User account ${dto.isActive ? 'activated' : 'deactivated'} successfully`,

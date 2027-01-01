@@ -79,7 +79,7 @@ See `docs/ARCHITECTURE.md` for the current technical design and `docs/DATABASE.m
 
 The controllers expose endpoints for authentication, users, complaints, assignments, departments, staff profiles, categories, tags, notifications, feedback, and complaint attachments. Complaint tags are catalog associations selected during complaint creation; separate complaint-tag routes are not exposed. Attachment support includes authenticated metadata operations and local image uploads for JPEG, PNG, and WebP (up to 5 MiB); the audit controller exposes CRUD-shaped routes, but its service and entity are scaffolds rather than a functioning persistent audit implementation.
 
-The implemented authentication workflow includes login, refresh-token rotation, logout, session listing/revocation, authenticated password changes, and public forgot/reset password flows using five-digit emailed OTPs. Password changes and successful resets revoke all refresh-token sessions for the user.
+The implemented authentication workflow includes login, refresh-token rotation, logout, session listing/revocation, authenticated password changes, and public password recovery: request a five-digit emailed OTP, verify it to receive a five-minute one-time reset token, then reset the password with that token. Password changes and successful resets revoke all refresh-token sessions for the user. Login also has per-IP throttling and failed-password account lockout.
 
 The route inventory and declared controller-level access rules are maintained in `docs/API_DOCUMENTATION.md`.
 
@@ -103,7 +103,7 @@ The following are directly observable in the supplied archive:
 2. `src/audit/entities/audit.entity.ts` exports an empty class, and `src/audit/audit.service.ts` returns placeholder strings. The audit CRUD routes are not a completed persistent audit feature.
 3. `src/tag/tag.controller.ts` has `@Roles()` metadata but does not apply `JwtAuthGuard` or `RolesGuard` at controller level. Metadata alone does not enforce the declared roles.
 4. Complaint images are stored on local disk, so multiple application instances do not share files unless they use a shared mounted upload directory. There is no cloud object-storage integration or automatic cleanup for files orphaned by external filesystem changes.
-5. The supplied test files include the default app controller unit test and an e2e app test. The archive does not establish comprehensive tests for all business workflows.
+5. The supplied tests include default app-controller coverage, an e2e app test, and focused AuthService login-security cases. The repository does not establish comprehensive tests for all business workflows or the JWT strategy.
 6. The `REJECTED` complaint status has no transition entry in the current transition utility.
 
 Re-check these items against source before changing this document; they may be addressed in later project versions.

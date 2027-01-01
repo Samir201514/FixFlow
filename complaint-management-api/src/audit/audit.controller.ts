@@ -1,34 +1,33 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Roles } from '../common/decorators/roles.decorator.js';
+import { UserRoles } from '../common/enums/user-roles.enum.js';
 import { AuditService } from './audit.service.js';
-import { CreateAuditDto } from './dto/create-audit.dto.js';
-import { UpdateAuditDto } from './dto/update-audit.dto.js';
+import { AuditQueryDto } from './dto/audit-query.dto.js';
 
+@ApiTags('Audit')
+@ApiBearerAuth()
+@Roles(UserRoles.ADMIN)
 @Controller('audit')
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
 
-  @Post()
-  create(@Body() createAuditDto: CreateAuditDto) {
-    return this.auditService.create(createAuditDto);
-  }
-
   @Get()
-  findAll() {
-    return this.auditService.findAll();
+  @ApiOperation({ summary: 'Retrieve audit events (admin only)' })
+  @ApiResponse({ status: 200, description: 'Audit events retrieved' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Admin access required' })
+  findAll(@Query() query: AuditQueryDto) {
+    return this.auditService.findAll(query);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.auditService.findOne(+id);
-  }
-
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateAuditDto: UpdateAuditDto) {
-    return this.auditService.update(+id, updateAuditDto);
-  }
-
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.auditService.remove(+id);
+  @ApiOperation({ summary: 'Retrieve one audit event (admin only)' })
+  @ApiResponse({ status: 200, description: 'Audit event retrieved' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Admin access required' })
+  @ApiResponse({ status: 404, description: 'Audit event not found' })
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.auditService.findOne(id);
   }
 }

@@ -22,7 +22,7 @@ export class Category {
   @Column({ name: 'department_id' })
   departmentId: number;
 
-  @Column({ length: 100 })
+  @Column({ type: 'citext' })
   name: string;
 
   @Column({ type: 'text', nullable: true })

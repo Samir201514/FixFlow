@@ -11,6 +11,7 @@ import { Priority } from '../common/enums/priority.enum.js';
 import { UserRoles as Role } from '../common/enums/user-roles.enum.js';
 import { AssignmentStatus } from '../common/enums/assignment-status.enum.js';
 import { Tag } from '../tag/entities/tag.entity.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
 
 describe('ComplaintsService', () => {
   let service: ComplaintsService;
@@ -20,6 +21,7 @@ describe('ComplaintsService', () => {
   let dataSource: any;
   let historyService: any;
   let notificationsService: any;
+  let auditService: any;
   let qr: any;
 
   const regularUser: any = {
@@ -94,6 +96,11 @@ describe('ComplaintsService', () => {
       createMany: vi.fn().mockResolvedValue([]),
     };
 
+    auditService = {
+      record: vi.fn().mockResolvedValue({}),
+      recordSafe: vi.fn().mockResolvedValue(undefined),
+    };
+
     service = new ComplaintsService(
       complaintRepo,
       categoryRepo,
@@ -101,6 +108,7 @@ describe('ComplaintsService', () => {
       dataSource,
       historyService,
       notificationsService,
+      auditService,
     );
   });
 
@@ -279,6 +287,57 @@ describe('ComplaintsService', () => {
   });
 
   describe('update & remove', () => {
+    it('should record COMPLAINT_UPDATED with actor, target and changed fields', async () => {
+      complaintRepo.findOne.mockResolvedValue({
+        complaintId: 5,
+        reporterId: 10,
+        categoryId: 1,
+        title: 'Old title',
+        description: 'Old description',
+        location: 'Old location',
+        status: ComplaintStatus.SUBMITTED,
+      });
+
+      const result = await service.update(
+        5,
+        { title: 'Updated title', location: 'New location' },
+        regularUser,
+      );
+
+      expect(result.data.title).toBe('Updated title');
+      expect(complaintRepo.save).toHaveBeenCalledOnce();
+      expect(auditService.recordSafe).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: AuditCategory.COMPLAINT,
+          action: 'COMPLAINT_UPDATED',
+          actorId: 10,
+          actorRole: Role.USER,
+          targetType: 'Complaint',
+          targetId: 5,
+          metadata: { changedFields: ['title', 'location'] },
+        }),
+      );
+    });
+
+    it('should not record COMPLAINT_UPDATED when complaint save fails', async () => {
+      complaintRepo.findOne.mockResolvedValue({
+        complaintId: 5,
+        reporterId: 10,
+        categoryId: 1,
+        title: 'Old title',
+        description: 'Old description',
+        location: 'Old location',
+        status: ComplaintStatus.SUBMITTED,
+      });
+      complaintRepo.save.mockRejectedValueOnce(new Error('DB write failed'));
+
+      await expect(
+        service.update(5, { title: 'Updated title' }, regularUser),
+      ).rejects.toThrow('DB write failed');
+
+      expect(auditService.recordSafe).not.toHaveBeenCalled();
+    });
+
     it('should throw ConflictException if USER tries to edit non-SUBMITTED complaint', async () => {
       complaintRepo.findOne.mockResolvedValue({
         complaintId: 5,

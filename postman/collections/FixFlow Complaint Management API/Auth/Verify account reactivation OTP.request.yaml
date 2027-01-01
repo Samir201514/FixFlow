@@ -1,0 +1,33 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/auth/reactivation/verify'
+order: 2950
+description: Public and rate-limited. Enter the five-digit code received at reactivationEmail in reactivationOtp. Success reactivates the account; log in again afterward.
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{reactivationEmail}}",
+      "otp": "{{reactivationOtp}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      let body = {};
+      try { body = pm.response.json(); } catch (e) { /* non-JSON response */ }
+      pm.test('Account reactivation succeeded', function () {
+        pm.response.to.have.status(200);
+        pm.expect(body.data).to.be.an('object');
+        pm.expect(body.data.isActive).to.eql(true);
+      });
+      if (pm.response.code === 200) {
+        pm.collectionVariables.set('reactivationOtp', '');
+        if (pm.environment.name) {
+          pm.environment.set('reactivationOtp', '');
+        }
+      }

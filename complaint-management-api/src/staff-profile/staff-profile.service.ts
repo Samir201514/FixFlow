@@ -89,7 +89,7 @@ export class StaffProfilesService {
   }
 
   async findAll(query: StaffQueryDto) {
-    const { page = 1, limit = 10, departmentId, isAvailable, search } = query;
+    const { page, limit, departmentId, isAvailable, search } = query;
 
     const qb = this.staffRepo
       .createQueryBuilder("sp")
