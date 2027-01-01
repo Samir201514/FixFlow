@@ -1,16 +1,13 @@
-import { IsEmail, IsString, Length, Matches, MaxLength } from 'class-validator';
+import { IsString, Length, Matches, MaxLength } from 'class-validator';
 import { MatchProperty } from '../../common/validators/match-property.validator.js';
 
 export class ResetPasswordDto {
-  @IsEmail()
-  email: string;
-
   @IsString()
-  @Length(5, 5)
-  @Matches(/^\d{5}$/, {
-    message: 'OTP must contain exactly 5 digits',
+  @Length(64, 64)
+  @Matches(/^[a-f0-9]{64}$/i, {
+    message: 'Invalid password reset token',
   })
-  otp: string;
+  resetToken: string;
 
   @IsString()
   @MaxLength(200)

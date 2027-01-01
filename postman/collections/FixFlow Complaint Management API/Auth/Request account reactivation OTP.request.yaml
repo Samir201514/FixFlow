@@ -1,0 +1,31 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/auth/reactivation/request'
+order: 2925
+description: Public and rate-limited. Returns a generic response; set reactivationEmail to an inactive USER or STAFF account to receive an OTP.
+auth:
+  type: noauth
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{reactivationEmail}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      let body = {};
+      try { body = pm.response.json(); } catch (e) { /* non-JSON response */ }
+      pm.test('Reactivation request returns the generic response', function () {
+        pm.response.to.have.status(200);
+        pm.expect(body.message).to.be.a('string').and.not.empty;
+      });
+      if (pm.response.code === 200) {
+        pm.collectionVariables.set('reactivationOtp', '');
+        if (pm.environment.name) {
+          pm.environment.set('reactivationOtp', '');
+        }
+      }

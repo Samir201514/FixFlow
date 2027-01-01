@@ -8,6 +8,7 @@ import {
   Headers,
   Param,
   Delete,
+  UseGuards,
 } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -20,6 +21,8 @@ import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { VerifyResetOtpDto } from './dto/verify-reset-otp.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -35,12 +38,23 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in and receive an access token' })
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
   @ApiResponse({ status: 403, description: 'Account deactivated' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many login attempts. Try again later.',
+  })
   login(@Body() dto: LoginDto, @Headers('user-agent') userAgent?: string) {
     return this.authService.login(dto, userAgent ?? null);
   }
@@ -136,6 +150,13 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request a password reset OTP by email' })
@@ -148,16 +169,100 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
+  @Post('reactivation/request')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Request an email OTP to reactivate an inactive USER or STAFF account',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Generic account reactivation instructions response',
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests. Try again later.',
+  })
+  requestAccountReactivation(@Body() dto: ForgotPasswordDto) {
+    return this.authService.requestAccountReactivation(dto);
+  }
+
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
+  @Post('reactivation/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Verify an account reactivation OTP and reactivate the account',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Account reactivated successfully; log in again to obtain tokens',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid or expired OTP',
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many verification requests. Try again later.',
+  })
+  reactivateAccountWithOtp(@Body() dto: VerifyResetOtpDto) {
+    return this.authService.reactivateAccountWithOtp(dto);
+  }
+
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
+  @Post('verify-reset-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify password reset OTP and issue reset token' })
+  @ApiResponse({
+    status: 200,
+    description: 'OTP verified and password reset token issued',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid or expired OTP',
+  })
+  verifyResetOtp(@Body() dto: VerifyResetOtpDto) {
+    return this.authService.verifyResetOtp(dto);
+  }
+
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reset password using email and OTP' })
+  @ApiOperation({ summary: 'Reset password using a verified reset token' })
   @ApiResponse({
     status: 200,
     description: 'Password reset successful',
   })
   @ApiResponse({
     status: 400,
-    description: 'Invalid or expired OTP or invalid new password',
+    description: 'Invalid or expired reset token or invalid new password',
   })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);

@@ -10,8 +10,9 @@ import {
 import { ComplaintStatus } from '../../common/enums/complaint-status.enum.js';
 import type { Complaint } from '../../complaints/entities/complaint.entity.js';
 import type { User } from '../../users/entities/user.entity.js';
+
 @Entity('complaint_history')
-@Index(['complaintId', 'changedAt'])
+@Index('IDX_complaint_history_complaint_changed', ['complaintId', 'changedAt'])
 export class ComplaintHistory {
   @PrimaryGeneratedColumn()
   historyId: number;

@@ -2,16 +2,16 @@ $kind: http-request
 method: PATCH
 url: '{{baseUrl}}/users/:id'
 order: 3000
+description: Non-admin users may update only their own profile and cannot change role, status, or password here. Use the auth password-change route for passwords.
 pathVariables:
   - key: id
-    value: '2'
+    value: '{{targetUserId}}'
 headers:
   Content-Type: application/json
 body:
   type: json
   content: |-
     {
-      "name": "Karim Uddin",
-      "phone": "+8801234567891",
-      "isActive": true
+      "name": "{{userName}}",
+      "phone": "{{userPhone}}"
     }

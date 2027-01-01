@@ -7,6 +7,7 @@ import {
   NotFoundException,
   PayloadTooLargeException,
   UnsupportedMediaTypeException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -22,6 +23,8 @@ import {
   ComplaintAttachmentStorage,
   MAX_IMAGE_FILE_SIZE,
 } from './complaint-attachment.storage.js';
+import { AuditService } from '../audit/audit.service.js';
+import { AuditCategory } from '../common/enums/audit-category.enum.js';
 
 const SUPPORTED_IMAGE_TYPES = new Set([
   'image/jpeg',
@@ -40,6 +43,7 @@ export class ComplaintAttachmentService {
     private readonly complaintsService: ComplaintsService,
     private readonly storage: ComplaintAttachmentStorage,
     configService: ConfigService,
+    @Optional() private readonly auditService?: AuditService,
   ) {
     this.maxFileSize = Math.min(
       configService.get<number>('MAX_FILE_SIZE') ?? MAX_IMAGE_FILE_SIZE,
@@ -59,7 +63,17 @@ export class ComplaintAttachmentService {
       fileUrl: dto.fileUrl,
       fileType: dto.fileType ?? null,
     });
-    return this.attachmentRepo.save(attachment);
+    const saved = await this.attachmentRepo.save(attachment);
+    await this.auditService?.recordSafe({
+      category: AuditCategory.COMPLAINT,
+      action: 'ATTACHMENT_CREATED',
+      actorId: user.userId,
+      actorRole: user.role,
+      targetType: 'ComplaintAttachment',
+      targetId: saved.attachmentId,
+      metadata: { complaintId: saved.complaintId, fileName: saved.fileName },
+    });
+    return saved;
   }
 
   async uploadImage(
@@ -108,7 +122,25 @@ export class ComplaintAttachmentService {
       return await this.attachmentRepo.manager.transaction(async (manager) => {
         const saved = await manager.save(attachment);
         saved.fileUrl = `/complaint-attachment/${saved.attachmentId}/image`;
-        return manager.save(saved);
+        const persisted = await manager.save(saved);
+        await this.auditService?.record(
+          {
+            category: AuditCategory.COMPLAINT,
+            action: 'ATTACHMENT_UPLOADED',
+            actorId: user.userId,
+            actorRole: user.role,
+            targetType: 'ComplaintAttachment',
+            targetId: persisted.attachmentId,
+            metadata: {
+              complaintId,
+              fileName: persisted.fileName,
+              fileType: persisted.fileType,
+              fileSize: persisted.fileSize,
+            },
+          },
+          manager,
+        );
+        return persisted;
       });
     } catch (error: unknown) {
       try {
@@ -194,7 +226,17 @@ export class ComplaintAttachmentService {
     }
 
     Object.assign(attachment, dto);
-    return this.attachmentRepo.save(attachment);
+    const saved = await this.attachmentRepo.save(attachment);
+    await this.auditService?.recordSafe({
+      category: AuditCategory.COMPLAINT,
+      action: 'ATTACHMENT_UPDATED',
+      actorId: user.userId,
+      actorRole: user.role,
+      targetType: 'ComplaintAttachment',
+      targetId: saved.attachmentId,
+      metadata: { complaintId: saved.complaintId, fileName: saved.fileName },
+    });
+    return saved;
   }
 
   async remove(attachmentId: number, user: IAuthUser): Promise<void> {
@@ -250,6 +292,19 @@ export class ComplaintAttachmentService {
         );
       }
     }
+
+    await this.auditService?.recordSafe({
+      category: AuditCategory.COMPLAINT,
+      action: 'ATTACHMENT_DELETED',
+      actorId: user.userId,
+      actorRole: user.role,
+      targetType: 'ComplaintAttachment',
+      targetId: attachment.attachmentId,
+      metadata: {
+        complaintId: attachment.complaintId,
+        fileName: attachment.fileName,
+      },
+    });
   }
 
   private async getAttachment(

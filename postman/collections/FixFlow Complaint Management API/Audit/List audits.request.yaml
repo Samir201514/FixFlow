@@ -1,6 +1,52 @@
 $kind: http-request
 method: GET
-url: '{{baseUrl}}/audit'
+url: '{{baseUrl}}/audit?page=1&limit=10'
 order: 2000
+queryParams:
+  - key: page
+    value: '1'
+  - key: limit
+    value: '10'
+  - key: category
+    value: '{{auditCategory}}'
+    description: Optional AuditCategory enum
+    disabled: true
+  - key: action
+    value: '{{auditAction}}'
+    disabled: true
+  - key: actorId
+    value: '{{auditActorId}}'
+    disabled: true
+  - key: targetType
+    value: '{{auditTargetType}}'
+    disabled: true
+  - key: targetId
+    value: '{{auditTargetId}}'
+    disabled: true
+  - key: from
+    value: '{{auditFrom}}'
+    description: ISO-8601 date/time
+    disabled: true
+  - key: to
+    value: '{{auditTo}}'
+    description: ISO-8601 date/time
+    disabled: true
 auth:
-  type: noauth
+  type: bearer
+  credentials:
+    token: '{{accessToken}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Audit listing requires admin authorization', function () {
+        pm.expect([200, 401, 403]).to.include(pm.response.code);
+      });
+      if (pm.response.code === 200) {
+        const body = pm.response.json();
+        pm.test('Audit listing returns data and pagination metadata', function () {
+          pm.expect(body.success).to.eql(true);
+          pm.expect(body.data).to.be.an('array');
+          pm.expect(body.meta).to.be.an('object');
+        });
+      }

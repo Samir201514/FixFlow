@@ -56,6 +56,7 @@ FixFlow is built using **NestJS, TypeScript, PostgreSQL, and TypeORM**, with JWT
 - Complaint feedback.
 - DTO validation and structured error handling.
 - Request logging and request ID tracking.
+- HTTP response security headers.
 
 ## Technology Stack
 
@@ -71,6 +72,7 @@ FixFlow is built using **NestJS, TypeScript, PostgreSQL, and TypeORM**, with JWT
 | class-transformer | Data transformation       |
 | Swagger           | API documentation         |
 | Postman           | API testing               |
+| Helmet            | HTTP security headers     |
 
 ## Project Structure
 
@@ -232,7 +234,7 @@ Use the existing [Complaint Attachment requests](./postman/collections/FixFlow%2
 
 Local disk storage is intended for development or a single server with persistent storage. Back up the `UPLOAD_DIR` directory and use a shared persistent mount if multiple API instances must access the same image files.
 
-The Postman collection also includes **Auth > Change password**, **Auth > Forgot password**, and **Auth > Reset password**. Change-password expects `currentPassword` and `newPassword`; a successful response revokes all refresh-token sessions, so the user must log in again. Forgot-password returns a generic response and emails an active account a five-digit OTP. Set `resetEmail` and the emailed `resetOtp` collection variables, then run Reset password with matching strong passwords; successful reset also revokes all refresh-token sessions.
+The Postman collection includes **Auth > Change password**, **Auth > Forgot password**, **Auth > Verify reset OTP**, and **Auth > Reset password**. Change-password expects `currentPassword` and `newPassword`; a successful response revokes all refresh-token sessions. For recovery, set `resetEmail`, run Forgot password, enter the emailed five-digit code in `resetOtp`, and run Verify reset OTP. That request stores the returned five-minute `resetToken`; then run Reset password with matching strong passwords. A successful reset also revokes all refresh-token sessions.
 
 ### 6. Run the Application
 

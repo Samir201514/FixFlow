@@ -17,7 +17,7 @@ export class Department {
   @PrimaryGeneratedColumn()
   departmentId: number;
 
-  @Column({ length: 100, unique: true })
+  @Column({ type: 'citext', unique: true })
   name: string;
 
   @Column({ name: 'department_head_id', type: 'int', nullable: true })
