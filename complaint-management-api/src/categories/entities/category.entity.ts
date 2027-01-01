@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   OneToMany,
@@ -15,6 +16,7 @@ import { Priority } from '../../common/enums/priority.enum.js';
 
 @Entity('categories')
 @Unique('uq_category_department_name', ['departmentId', 'name'])
+@Index('UQ_categories_department_name_ci', { synchronize: false })
 export class Category {
   @PrimaryGeneratedColumn()
   categoryId: number;

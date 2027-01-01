@@ -2,12 +2,14 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   ManyToMany,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import type { Complaint } from '../../complaints/entities/complaint.entity.js';
 
 @Entity('tags')
+@Index('UQ_tags_name_ci', { synchronize: false })
 export class Tag {
   @PrimaryGeneratedColumn()
   tagId: number;

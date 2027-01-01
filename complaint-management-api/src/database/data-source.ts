@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { DataSource } from 'typeorm';
 import { DirectComplaintTagManyToMany1798588800000 } from './migrations/1798588800000-DirectComplaintTagManyToMany.migration.js';
 import { CreateAuditLogs1800000000000 } from './migrations/1800000000000-CreateAuditLogs.migration.js';
+import { AddQueryIndexes1800000001000 } from './migrations/1800000001000-AddQueryIndexes.migration.js';
 
 function requiredEnvironmentVariable(name: string): string {
   const value = process.env[name];
@@ -26,6 +27,7 @@ export default new DataSource({
   migrations: [
     DirectComplaintTagManyToMany1798588800000,
     CreateAuditLogs1800000000000,
+    AddQueryIndexes1800000001000,
   ],
   migrationsTransactionMode: 'all',
   synchronize: false,

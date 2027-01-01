@@ -8,9 +8,9 @@ import {
 import { AuditCategory } from '../../common/enums/audit-category.enum.js';
 
 @Entity('audit_logs')
-@Index(['category', 'createdAt'])
-@Index(['actorId', 'createdAt'])
-@Index(['targetType', 'targetId'])
+@Index('IDX_audit_category_created', ['category', 'createdAt'])
+@Index('IDX_audit_actor_created', ['actorId', 'createdAt'])
+@Index('IDX_audit_target', ['targetType', 'targetId'])
 export class AuditLog {
   @PrimaryGeneratedColumn()
   auditId: number;
