@@ -162,7 +162,7 @@ export class ComplaintsService {
   }
 
   private async buildListQuery(query: ComplaintQueryDto, reporterId?: number) {
-    const { page = 1, limit = 10 } = query;
+    const { page, limit } = query;
     const qb = this.complaintRepo
       .createQueryBuilder('c')
       .innerJoin('c.category', 'cat')
@@ -287,7 +287,7 @@ export class ComplaintsService {
 
     const history = await this.historyService.findByComplaint(id);
 
-    const data = history.map(({ historyId, ...rest }) => rest);
+    const data = history.map(({ historyId: _historyId, ...rest }) => rest);
 
     return { message: 'History retrieved successfully', data };
   }

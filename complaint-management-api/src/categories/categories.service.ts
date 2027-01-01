@@ -164,7 +164,13 @@ export class CategoriesService {
     return {
       message: 'Category retrieved successfully',
       data: {
-        ...category,
+        categoryId: category.categoryId,
+        departmentId: category.departmentId,
+        name: category.name,
+        description: category.description,
+        defaultPriority: category.defaultPriority,
+        isActive: category.isActive,
+        createdAt: category.createdAt,
         department: category.department
           ? {
               departmentId: category.department.departmentId,

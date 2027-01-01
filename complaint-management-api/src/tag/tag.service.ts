@@ -46,7 +46,7 @@ export class TagsService {
   }
 
   async findAll(query: TagQueryDto) {
-    const { page = 1, limit = 10, search } = query;
+    const { page, limit, search } = query;
 
     const qb = this.tagRepo.createQueryBuilder('t');
     if (search) {
