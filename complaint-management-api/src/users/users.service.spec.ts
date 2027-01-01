@@ -22,29 +22,44 @@ describe('UsersService (security & audit)', () => {
     save: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
     softDelete: ReturnType<typeof vi.fn>;
+    manager: { transaction: ReturnType<typeof vi.fn> };
   };
-  let departmentRepo: { update: ReturnType<typeof vi.fn> };
-  let assignmentRepo: { createQueryBuilder: ReturnType<typeof vi.fn> };
+  let transactionManager: {
+    findOne: ReturnType<typeof vi.fn>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    softDelete: ReturnType<typeof vi.fn>;
+  };
   let assignmentLookup: ReturnType<typeof vi.fn>;
   let auditService: { recordSafe: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    assignmentLookup = vi.fn().mockResolvedValue(null);
+    const assignmentQueryBuilder = {
+      innerJoin: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      getOne: assignmentLookup,
+    };
+    transactionManager = {
+      findOne: vi.fn(),
+      createQueryBuilder: vi.fn().mockReturnValue(assignmentQueryBuilder),
+      update: vi.fn().mockResolvedValue({ affected: 1 }),
+      softDelete: vi.fn().mockResolvedValue({ affected: 1 }),
+    };
     userRepo = {
       findOne: vi.fn(),
       create: vi.fn((u) => u),
       save: vi.fn((u) => Promise.resolve(u)),
       update: vi.fn().mockResolvedValue({ affected: 1 }),
       softDelete: vi.fn().mockResolvedValue({ affected: 1 }),
-    };
-    departmentRepo = { update: vi.fn().mockResolvedValue({ affected: 0 }) };
-    assignmentLookup = vi.fn().mockResolvedValue(null);
-    assignmentRepo = {
-      createQueryBuilder: vi.fn().mockReturnValue({
-        innerJoin: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        andWhere: vi.fn().mockReturnThis(),
-        getOne: assignmentLookup,
-      }),
+      manager: {
+        transaction: vi.fn(
+          async (
+            callback: (manager: typeof transactionManager) => Promise<unknown>,
+          ) => callback(transactionManager),
+        ),
+      },
     };
     auditService = { recordSafe: vi.fn().mockResolvedValue(undefined) };
 
@@ -54,8 +69,6 @@ describe('UsersService (security & audit)', () => {
 
     service = new UsersService(
       userRepo as unknown as Repository<User>,
-      departmentRepo as unknown as Repository<Department>,
-      assignmentRepo as unknown as Repository<ComplaintAssignment>,
       configService,
       auditService as never,
     );
@@ -182,7 +195,7 @@ describe('UsersService (security & audit)', () => {
   });
 
   it('allows a USER to soft-delete their own account', async () => {
-    userRepo.findOne.mockResolvedValue({
+    transactionManager.findOne.mockResolvedValue({
       userId: 5,
       role: UserRoles.USER,
       isActive: true,
@@ -190,10 +203,31 @@ describe('UsersService (security & audit)', () => {
 
     await service.removeUser(5, { userId: 5, role: UserRoles.USER });
 
-    expect(userRepo.update).toHaveBeenCalledWith(5, { isActive: false });
-    expect(userRepo.softDelete).toHaveBeenCalledWith(5);
+    expect(transactionManager.update).toHaveBeenNthCalledWith(
+      1,
+      Department,
+      { departmentHeadId: 5 },
+      { departmentHeadId: null },
+    );
+    expect(transactionManager.update).toHaveBeenNthCalledWith(
+      2,
+      User,
+      5,
+      { isActive: false },
+    );
+    expect(transactionManager.softDelete).toHaveBeenCalledWith(User, 5);
+    expect(userRepo.manager.transaction).toHaveBeenCalledOnce();
+    expect(transactionManager.findOne).toHaveBeenCalledWith(User, {
+      where: { userId: 5 },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(transactionManager.createQueryBuilder).toHaveBeenCalledWith(
+      ComplaintAssignment,
+      'assignment',
+    );
     expect(auditService.recordSafe).toHaveBeenCalledWith(
       expect.objectContaining({
+        category: AuditCategory.USER,
         action: 'USER_DELETED',
         actorId: 5,
         actorRole: UserRoles.USER,
@@ -203,7 +237,7 @@ describe('UsersService (security & audit)', () => {
   });
 
   it('allows STAFF to soft-delete their own account without active assignments', async () => {
-    userRepo.findOne.mockResolvedValue({
+    transactionManager.findOne.mockResolvedValue({
       userId: 5,
       role: UserRoles.STAFF,
       isActive: true,
@@ -211,7 +245,7 @@ describe('UsersService (security & audit)', () => {
 
     await service.removeUser(5, { userId: 5, role: UserRoles.STAFF });
 
-    expect(userRepo.softDelete).toHaveBeenCalledWith(5);
+    expect(transactionManager.softDelete).toHaveBeenCalledWith(User, 5);
   });
 
   it.each([UserRoles.USER, UserRoles.STAFF])(
@@ -225,7 +259,7 @@ describe('UsersService (security & audit)', () => {
   );
 
   it('allows ADMIN to soft-delete another account', async () => {
-    userRepo.findOne.mockResolvedValue({
+    transactionManager.findOne.mockResolvedValue({
       userId: 5,
       role: UserRoles.USER,
       isActive: true,
@@ -233,10 +267,16 @@ describe('UsersService (security & audit)', () => {
 
     await service.removeUser(5, { userId: 1, role: UserRoles.ADMIN });
 
-    expect(userRepo.update).toHaveBeenCalledWith(5, { isActive: false });
-    expect(userRepo.softDelete).toHaveBeenCalledWith(5);
+    expect(transactionManager.update).toHaveBeenNthCalledWith(
+      2,
+      User,
+      5,
+      { isActive: false },
+    );
+    expect(transactionManager.softDelete).toHaveBeenCalledWith(User, 5);
     expect(auditService.recordSafe).toHaveBeenCalledWith(
       expect.objectContaining({
+        category: AuditCategory.ADMIN,
         action: 'USER_DELETED',
         actorId: 1,
         actorRole: UserRoles.ADMIN,
@@ -246,7 +286,7 @@ describe('UsersService (security & audit)', () => {
   });
 
   it('prevents ADMIN from deleting their own account', async () => {
-    userRepo.findOne.mockResolvedValue({
+    transactionManager.findOne.mockResolvedValue({
       userId: 1,
       role: UserRoles.ADMIN,
     });
@@ -259,7 +299,7 @@ describe('UsersService (security & audit)', () => {
   it.each(['ACTIVE', 'ACCEPTED'])(
     'prevents deleting a staff member with a %s assignment',
     async (status) => {
-      userRepo.findOne.mockResolvedValue({
+      transactionManager.findOne.mockResolvedValue({
         userId: 5,
         role: UserRoles.STAFF,
         isActive: true,
@@ -269,12 +309,12 @@ describe('UsersService (security & audit)', () => {
       await expect(
         service.removeUser(5, { userId: 5, role: UserRoles.STAFF }),
       ).rejects.toThrow(ConflictException);
-      expect(userRepo.softDelete).not.toHaveBeenCalled();
+      expect(transactionManager.softDelete).not.toHaveBeenCalled();
     },
   );
 
   it('does not allow ADMIN to bypass the active-assignment deletion restriction', async () => {
-    userRepo.findOne.mockResolvedValue({
+    transactionManager.findOne.mockResolvedValue({
       userId: 5,
       role: UserRoles.STAFF,
       isActive: true,
@@ -284,19 +324,19 @@ describe('UsersService (security & audit)', () => {
     await expect(
       service.removeUser(5, { userId: 1, role: UserRoles.ADMIN }),
     ).rejects.toThrow(ConflictException);
-    expect(userRepo.softDelete).not.toHaveBeenCalled();
+    expect(transactionManager.softDelete).not.toHaveBeenCalled();
   });
 
   it('returns 404 when deleting a nonexistent user', async () => {
-    userRepo.findOne.mockResolvedValue(null);
+    transactionManager.findOne.mockResolvedValue(null);
 
     await expect(
       service.removeUser(5, { userId: 1, role: UserRoles.ADMIN }),
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('clears department-head references before soft-deleting an account', async () => {
-    userRepo.findOne.mockResolvedValue({
+  it('clears department-head references atomically with account deletion', async () => {
+    transactionManager.findOne.mockResolvedValue({
       userId: 5,
       role: UserRoles.USER,
       isActive: true,
@@ -304,17 +344,17 @@ describe('UsersService (security & audit)', () => {
 
     await service.removeUser(5, { userId: 1, role: UserRoles.ADMIN });
 
-    expect(departmentRepo.update).toHaveBeenCalledWith(
+    expect(transactionManager.update).toHaveBeenNthCalledWith(
+      1,
+      Department,
       { departmentHeadId: 5 },
       { departmentHeadId: null },
     );
-    expect(userRepo.update.mock.invocationCallOrder[0]).toBeLessThan(
-      userRepo.softDelete.mock.invocationCallOrder[0],
-    );
+    expect(userRepo.manager.transaction).toHaveBeenCalledOnce();
   });
 
   it("returns 404 when deleting the actor's nonexistent own account", async () => {
-    userRepo.findOne.mockResolvedValue(null);
+    transactionManager.findOne.mockResolvedValue(null);
 
     await expect(
       service.removeUser(5, { userId: 5, role: UserRoles.USER }),
@@ -339,6 +379,7 @@ describe('UsersService (security & audit)', () => {
     );
     expect(auditService.recordSafe).toHaveBeenCalledWith(
       expect.objectContaining({
+        category: AuditCategory.USER,
         action: 'USER_STATUS_CHANGED',
         actorId: 5,
         actorRole: UserRoles.USER,
@@ -390,6 +431,7 @@ describe('UsersService (security & audit)', () => {
 
     expect(auditService.recordSafe).toHaveBeenCalledWith(
       expect.objectContaining({
+        category: AuditCategory.ADMIN,
         action: 'USER_STATUS_CHANGED',
         actorId: 1,
         actorRole: UserRoles.ADMIN,
@@ -417,12 +459,13 @@ describe('UsersService (security & audit)', () => {
   });
 
   it.each([UserRoles.USER, UserRoles.STAFF])(
-    'prevents %s from reactivating their own account',
+    'requires %s to use the OTP flow to reactivate their own account',
     async (role) => {
       userRepo.findOne.mockResolvedValue({
         userId: 5,
         role,
         isActive: false,
+        deletedAt: null,
       });
 
       await expect(
@@ -432,23 +475,57 @@ describe('UsersService (security & audit)', () => {
           { userId: 5, role },
         ),
       ).rejects.toThrow(ForbiddenException);
+
+      expect(userRepo.save).not.toHaveBeenCalled();
     },
   );
 
-  it('prevents ADMIN from deactivating their own account', async () => {
+  it.each([
+    { currentStatus: true, requestedStatus: false },
+    { currentStatus: false, requestedStatus: true },
+  ])(
+    'prevents ADMIN from changing their own account status from $currentStatus to $requestedStatus',
+    async ({ currentStatus, requestedStatus }) => {
+      userRepo.findOne.mockResolvedValue({
+        userId: 1,
+        role: UserRoles.ADMIN,
+        isActive: currentStatus,
+        deletedAt: null,
+      });
+
+      await expect(
+        service.updateUserStatus(
+          1,
+          { isActive: requestedStatus },
+          { userId: 1, role: UserRoles.ADMIN },
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      expect(userRepo.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not reactivate a soft-deleted account', async () => {
     userRepo.findOne.mockResolvedValue({
-      userId: 1,
-      role: UserRoles.ADMIN,
-      isActive: true,
+      userId: 5,
+      role: UserRoles.USER,
+      isActive: false,
+      deletedAt: new Date(),
     });
 
     await expect(
       service.updateUserStatus(
-        1,
-        { isActive: false },
-        { userId: 1, role: UserRoles.ADMIN },
+        5,
+        { isActive: true },
+        { userId: 5, role: UserRoles.USER },
       ),
-    ).rejects.toThrow(ConflictException);
+    ).rejects.toThrow(NotFoundException);
+
+    expect(userRepo.findOne).toHaveBeenCalledWith({
+      where: { userId: 5 },
+      withDeleted: false,
+    });
+    expect(userRepo.save).not.toHaveBeenCalled();
   });
 
   it('returns 400 when isActive is missing', async () => {

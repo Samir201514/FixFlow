@@ -56,8 +56,9 @@ describe('AuditService', () => {
       create: vi.fn((input) => ({ ...input })),
       save: vi.fn((entity) => Promise.resolve({ auditId: 9, ...entity })),
     };
+    const getRepositoryMock = vi.fn().mockReturnValue(txRepo);
     const manager = {
-      getRepository: vi.fn().mockReturnValue(txRepo),
+      getRepository: getRepositoryMock,
     } as unknown as EntityManager;
 
     const saved = await service.record(
@@ -71,7 +72,7 @@ describe('AuditService', () => {
       manager,
     );
 
-    expect(manager.getRepository).toHaveBeenCalledWith(AuditLog);
+    expect(getRepositoryMock).toHaveBeenCalledWith(AuditLog);
     expect(txRepo.save).toHaveBeenCalled();
     expect(repo.save).not.toHaveBeenCalled();
     expect(saved.auditId).toBe(9);
